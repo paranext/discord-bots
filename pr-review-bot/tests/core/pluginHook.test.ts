@@ -50,4 +50,17 @@ describe("plugin manifests", () => {
     expect(entry?.name).toBe(plugin.name);
     expect(existsSync(fromRoot(entry?.source ?? "missing"))).toBe(true);
   });
+
+  it("runs the approval hook before Bash commands, from a script that ships with the plugin", async () => {
+    const config = (await readJson("claude-plugin/hooks/hooks.json")) as {
+      hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
+    };
+
+    const [entry] = config.hooks.PreToolUse;
+    expect(entry?.matcher.split("|")).toContain("Bash");
+    const command = entry?.hooks[0]?.command ?? "";
+    const script = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/.exec(command)?.[1];
+    expect(script).toBeDefined();
+    expect(existsSync(fromRoot(`claude-plugin/${script ?? ""}`))).toBe(true);
+  });
 });

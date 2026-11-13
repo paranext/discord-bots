@@ -53,16 +53,18 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
 
    For a draft: `Requesting review: <title> (draft) · Soon · "<note>"`. Use the urgency's label (Blocking, Soon, This week) in the line. The developer can change any part in their reply. If this PR was already requested earlier in the conversation, say that sending again clears any reviewer's claim and pings the channel again.
 
-   Claude Code's permission prompt on the next step is the developer's yes: this plugin's hook forces that prompt for any command that uses the key. If permission prompts are off in this session (bypass permissions mode), the prompt may not appear, so wait for an explicit yes in chat before step 5.
+   Claude Code's permission prompt on the next step is the developer's yes: this plugin's hook forces that prompt for any command that uses the key. If you can't be sure the permission prompt will appear (for example in bypass permissions mode), wait for an explicit yes in chat before sending.
 
 5. **Send it** with exactly this command shape, using the Bash tool with the summary line from step 4 as the call's description:
 
    ```bash
-   curl -sS -H "Authorization: Bearer $PR_REVIEW_BOT_KEY" -H "Content-Type: application/json" --data-binary @- "$PR_REVIEW_BOT_URL/review-request" <<'PRB_BODY'
+   curl -sS -H "Authorization: Bearer $PR_REVIEW_BOT_KEY" -H "Content-Type: application/json" --data-binary @- -w '\nHTTP %{http_code}\n' "$PR_REVIEW_BOT_URL/review-request" <<'PRB_BODY'
    {"url": "https://github.com/owner/repo/pull/123", "urgency": "soon", "note": "What changed and where to start reading"}
    PRB_BODY
    ```
 
+   - Run this command directly in the Bash tool; never put it in a script file or a curl config file. The approval hook reads the command text, so indirection would hide the send from the permission prompt.
+   - `-w '\nHTTP %{http_code}\n'` prints the status code on the last line, after the JSON body. Step 7 depends on it.
    - The heredoc delimiter is quoted (`<<'PRB_BODY'`), so the shell expands nothing in the body: quotes, `$` and backslashes in the note reach the bot as written. You only have to write valid JSON: escape `"` as `\"` and `\` as `\\`, and write any newline as `\n`.
    - Keep the body inline, not in a temp file, so the permission prompt shows exactly what will be sent.
    - Leave out `note` when there isn't one.
@@ -70,20 +72,20 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
 
 6. **Never retry a POST on your own.** A timeout or a 500 may already have posted; sending again would clear any reviewer's claim and ping the channel again. Report what happened and stop. Only send again if the developer asks.
 
-7. **Report the result in one sentence**, from the HTTP status and JSON body:
+7. **Report the result in one sentence**, from the `HTTP <code>` last line and the JSON body above it. Go by the status code: several error bodies have the same shape.
 
    | Status | Body | Tell the developer |
    |---|---|---|
    | 201 | `{"result":"created","pr","title","posted"}` | The PR is on the review list and posted in the channel. |
    | 200 | `{"result":"updated","pr","title","posted"}` | The PR was already on the list; its request was updated, any claim cleared, and the channel pinged again. |
-   | 400 | | The request body was malformed (bad JSON or a missing field). That's a mistake in the command, not the PR: fix the JSON and ask before sending again. |
-   | 401 | | The key is missing or not recognised. Run `/review-key` in Discord for a new one and update `~/.claude/settings.json`. |
-   | 403 | | The bot no longer finds the developer in the Discord server, so it removed the key. Once back in the server, run `/review-key` for a new one. |
-   | 405 | | The request wasn't a POST: a mistake in the command. |
+   | 400 | `{"result":"error","message"}` | The request body was malformed (bad JSON or a missing field). That's a mistake in the command, not the PR: fix the JSON and ask before sending again. |
+   | 401 | `{"result":"error","message"}` | The key is missing or not recognised. Run `/review-key` in Discord for a new one and update `~/.claude/settings.json`. |
+   | 403 | `{"result":"error","message"}` | The bot no longer finds the developer in the Discord server, so it removed the key. Once back in the server, run `/review-key` for a new one. |
+   | 405 | `{"result":"error","message"}` | The request wasn't a POST: a mistake in the command. |
    | 422 | `{"result":"rejected","reason","message"}` | Relay `message` as the bot's reason (for example the PR is merged or closed, or Blocking needs a note). |
-   | 429 | `Retry-After` header | The key's hourly limit is reached. Relay the message, which says how many minutes to wait. Don't schedule a retry. |
-   | 500 | `{"result":"error","message"}` | Relay `message` verbatim. The request may already be tracked; check `/review-list` in Discord before sending again. |
-   | 503 | `{"message"}` | Relay `message` verbatim. The bot couldn't confirm the developer's server membership, or its GitHub credential is failing (`reason: "credential"`). Nothing was posted; try again later. |
+   | 429 | `{"result":"error","message"}` | The key's hourly limit is reached. Relay `message`, which says how many minutes to wait. Don't schedule a retry. |
+   | 500 | `{"result":"error","message"}` | Relay `message` verbatim. The request **may already be tracked**: don't send again; check `/review-list` in Discord first. |
+   | 503 | `{"result":"error","message"}`, or `{"result":"rejected","reason":"credential","message"}` | Relay `message` verbatim. The bot couldn't confirm the developer's server membership, or (with `reason: "credential"`) its GitHub credential is failing. **Nothing was posted**; it's safe to try again later. |
 
    When `posted` is `false` on a 201 or 200, say the PR is tracked but the channel post failed, so reviewers may not have been pinged.
 
