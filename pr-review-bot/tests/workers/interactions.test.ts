@@ -466,7 +466,8 @@ describe("handleInteraction — /review-request routing", () => {
     });
     const response = await handleInteraction(request, deps(store));
     const body = (await response.json()) as { data: { content: string } };
-    expect(body.data.content).toBe(`\`/review-request\` only works in <#${CHANNEL}>.`);
+    expect(body.data.content).toBe(`\`/review-key\` only works in <#${CHANNEL}>.`);
+    expect(body.data.content).not.toContain("/review-request");
     expect(issue).not.toHaveBeenCalled();
   });
 

@@ -69,12 +69,14 @@ function isAllowedChannel(config: Config, channelId: string | undefined): boolea
   return channelId !== undefined && config.allowedChannelIds.includes(channelId);
 }
 
-function notAllowedChannel(config: Config) {
+/** Names the command that was turned away, so `/review-key` does not answer
+ *  as though `/review-request` had been run. */
+function notAllowedChannel(config: Config, command: "review-request" | "review-key" = "review-request") {
   if (config.allowedChannelIds.length === 0) {
-    return ephemeral("`/review-request` is not available in any channel right now.");
+    return ephemeral(`\`/${command}\` is not available in any channel right now.`);
   }
   const names = config.allowedChannelIds.map((id) => `<#${id}>`).join(", ");
-  return ephemeral(`\`/review-request\` only works in ${names}.`);
+  return ephemeral(`\`/${command}\` only works in ${names}.`);
 }
 
 function actor(interaction: Interaction): { id: string; name: string } | null {
@@ -137,7 +139,9 @@ export async function handleInteraction(request: Request, entry: InteractionEntr
     }
     if (interaction.data?.name === "review-key") {
       if (interaction.member === undefined) return json(notInServer());
-      if (!isAllowedChannel(deps.config, interaction.channel_id)) return json(notAllowedChannel(deps.config));
+      if (!isAllowedChannel(deps.config, interaction.channel_id)) {
+        return json(notAllowedChannel(deps.config, "review-key"));
+      }
       return json(await handleReviewKey(interaction, deps));
     }
     return json(ephemeral("That command is not enabled yet."));
