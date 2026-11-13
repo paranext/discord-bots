@@ -204,6 +204,9 @@ describe("fetch", () => {
   it("405s a non-POST /review-request", async () => {
     const response = await worker.fetch(new Request("https://bot/review-request"), env, fetchCtx());
     expect(response.status).toBe(405);
+    // JSON like every other answer on this route, so the skill can read it.
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Allow")).toBe("POST");
   });
 
   it("401s a keyless /review-request on a misconfigured deploy, and logs nothing", async () => {
