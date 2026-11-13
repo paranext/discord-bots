@@ -69,6 +69,7 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
    - Keep the body inline, not in a temp file, so the permission prompt shows exactly what will be sent.
    - Leave out `note` when there isn't one.
    - Refer to the key by name only. Never use `-v`, `--trace` or `--trace-ascii`, `set -x`, `env` or `printenv`, and never echo or print `$PR_REVIEW_BOT_KEY`, even while debugging. The key must never appear in the transcript.
+   - Never open, read, `cat`, or print `~/.claude/settings.json`, or any other file holding the key, not even to check that it is set. The key is only ever referenced as `$PR_REVIEW_BOT_KEY`.
 
 6. **Never retry a POST on your own.** A timeout or a 500 may already have posted; sending again would clear any reviewer's claim and ping the channel again. Report what happened and stop. Only send again if the developer asks.
 
