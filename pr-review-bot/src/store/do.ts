@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { loadConfig } from "../../config/config.js";
+import { config, loadConfig } from "../../config/config.js";
 import { DiscordRest, makeDigestPublisher } from "../discord/rest.js";
 import { API_KEYS_STORAGE_KEY, issueKey, migrateApiKeys, revokeKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
 import { applyCommands, emptyState } from "./apply.js";
@@ -211,13 +211,16 @@ export class RecordsObject extends DurableObject<RecordsObjectEnv> implements St
   }
 
   async useApiKey(hash: string, now: number): Promise<ApiKeyUse> {
-    // Read before entering blockConcurrencyWhile, like every config read here:
-    // a ConfigError thrown inside would reset the whole object.
-    const limit = this.config.apiRateLimit;
+    // The static config, not `this.config`: the rate limit doesn't depend on
+    // env, and `loadConfig` would turn a bad channel secret into a 500 for
+    // every keyed request, a scanner's unknown key included, instead of 401.
+    const limit = config.apiRateLimit;
     return this.ctx.blockConcurrencyWhile(async () => {
       const used = useKey(await this.loadApiKeys(), hash, now, limit);
-      // An unknown hash changed nothing, and anyone can send one: no write.
-      if (used.result.kind !== "unknown") await this.saveApiKeys(used.state);
+      // Only a counted use changes state. An unknown hash (anyone can send
+      // one) and a limited one leave it as it was: writing would cost a row
+      // write per refusal.
+      if (used.result.kind === "ok") await this.saveApiKeys(used.state);
       return used.result;
     });
   }
