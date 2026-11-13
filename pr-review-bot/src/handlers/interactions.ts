@@ -9,6 +9,7 @@ import { verifyDiscordRequest } from "../discord/verify.js";
 import type { CredentialProvider } from "../github/credentials.js";
 import type { Command, CommandResult, Store } from "../store/types.js";
 import { renderReviewList } from "./reviewList.js";
+import { handleReviewKey, notInServer } from "./reviewKey.js";
 import { reviewStatsResponse } from "./reviewStats.js";
 import { handleModalSubmit, handleRetryButton, openRequestModal, type RequestDeps } from "./reviewRequest.js";
 
@@ -29,6 +30,8 @@ export interface InteractionDeps {
   rest?: DiscordRest;
   credentials?: CredentialProvider;
   appId?: string;
+  /** The worker's own origin, for `/review-key`'s settings block. */
+  origin: string;
 }
 
 /**
@@ -131,6 +134,11 @@ export async function handleInteraction(request: Request, entry: InteractionEntr
       const request = requestDeps(deps);
       if (request === null) return json(ephemeral("That command is not enabled yet."));
       return json(openRequestModal(request.config));
+    }
+    if (interaction.data?.name === "review-key") {
+      if (interaction.member === undefined) return json(notInServer());
+      if (!isAllowedChannel(deps.config, interaction.channel_id)) return json(notAllowedChannel(deps.config));
+      return json(await handleReviewKey(interaction, deps));
     }
     return json(ephemeral("That command is not enabled yet."));
   }

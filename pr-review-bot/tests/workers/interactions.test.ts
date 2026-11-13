@@ -119,6 +119,7 @@ function deps(store: MemoryStore, verified = true, depsConfig = config) {
       publicToken: "ghp_public",
     }),
     appId: "app-1",
+    origin: "https://bot.example",
   };
 }
 
@@ -450,6 +451,42 @@ describe("handleInteraction — /review-request routing", () => {
       expect(body.data.content.toLowerCase()).not.toContain("not enabled");
     }
     expect((await store.readState()).meta.retryStash).toEqual({});
+  });
+
+  it("turns away /review-key from a channel not on the allowlist, issuing no key", async () => {
+    const { store } = makeStore([]);
+    const issue = vi.spyOn(store, "issueApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-3",
+      token: "tok",
+      channel_id: "some-other-channel",
+      member: { user: { id: "u1", global_name: "Katherine", username: "Katherine" } },
+      data: { name: "review-key" },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string } };
+    expect(body.data.content).toBe(`\`/review-request\` only works in <#${CHANNEL}>.`);
+    expect(issue).not.toHaveBeenCalled();
+  });
+
+  it("tells a /review-key run from a DM to use the server, issuing no key", async () => {
+    // A DM interaction carries `user` and no `member`, and no allowlisted channel.
+    const { store } = makeStore([]);
+    const issue = vi.spyOn(store, "issueApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-4",
+      token: "tok",
+      channel_id: "dm-channel",
+      user: { id: "u1", global_name: "Katherine", username: "Katherine" },
+      data: { name: "review-key" },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string; flags: number } };
+    expect(body.data.content).toBe("Run `/review-key` in the server, in a review channel.");
+    expect(body.data.flags & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
+    expect(issue).not.toHaveBeenCalled();
   });
 
   it("still answers an unknown application command with the not-enabled message", async () => {

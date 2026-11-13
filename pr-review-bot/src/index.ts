@@ -108,6 +108,7 @@ export default {
         rest: new DiscordRest(env.DISCORD_BOT_TOKEN),
         credentials: credentialsFor(env),
         appId: env.DISCORD_APP_ID,
+        origin: url.origin,
       });
     }
 
