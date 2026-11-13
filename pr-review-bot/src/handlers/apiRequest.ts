@@ -1,4 +1,4 @@
-import type { Config } from "../../config/config.js";
+import { ConfigError, type Config } from "../../config/config.js";
 import { hashApiKey, isWellFormedApiKey } from "../core/apiKey.js";
 import { apiRejectionMessage } from "../core/render/rejection.js";
 import { requestReview, type RequestCoreDeps, type RequestOutcome } from "./requestReview.js";
@@ -38,14 +38,25 @@ function apiError(message: string, status: number, headers: Record<string, strin
   return apiJson({ result: "error", message }, status, headers);
 }
 
-export function apiInternalError(): Response {
+/**
+ * The 500, with a log line so the operator has something to find: the modal
+ * path rethrows to the runtime, but this route must answer JSON, so it cannot.
+ * Logs the error's name and message only, never anything from the request (the
+ * key is in its headers). A `ConfigError` is skipped because `channelConfig`
+ * has already logged it.
+ */
+export function apiInternalError(e: unknown): Response {
+  if (!(e instanceof ConfigError)) {
+    console.error(JSON.stringify({ apiRequestError: e instanceof Error ? `${e.name}: ${e.message}` : String(e) }));
+  }
   return apiError(API_INTERNAL_ERROR_MESSAGE, 500);
 }
 
 /** The key from `Authorization: Bearer <key>`, or null when it is missing or
  *  not shaped like one of ours. */
 function bearerKey(authorization: string | null): string | null {
-  const match = /^Bearer (\S+)$/.exec(authorization ?? "");
+  // The scheme is case-insensitive (RFC 9110 §11.1).
+  const match = /^Bearer (\S+)$/i.exec(authorization ?? "");
   if (match === null) return null;
   const key = match[1]!;
   return isWellFormedApiKey(key) ? key : null;
@@ -133,7 +144,9 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
     const use = await deps.store.useApiKey(hash, deps.now());
     if (use.kind === "unknown") return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
     if (use.kind === "limited") {
-      const seconds = Math.ceil(use.retryAfterMs / 1000);
+      // At least 1: `Retry-After: 0` invites an immediate retry the window
+      // would still refuse.
+      const seconds = Math.max(1, Math.ceil(use.retryAfterMs / 1000));
       const minutes = Math.max(1, Math.ceil(use.retryAfterMs / 60_000));
       const wait = minutes === 1 ? "1 minute" : `${minutes} minutes`;
       return apiError(`Too many requests for this key. Try again in ${wait}.`, 429, {
@@ -170,7 +183,7 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
     );
     deps.waitUntil(work);
     return outcomeResponse(await work, config);
-  } catch {
-    return apiInternalError();
+  } catch (e) {
+    return apiInternalError(e);
   }
 }

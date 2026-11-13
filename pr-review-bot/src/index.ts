@@ -131,8 +131,8 @@ export default {
           guildId: env.DISCORD_GUILD_ID,
           waitUntil: (work) => ctx.waitUntil(work),
         });
-      } catch {
-        return apiInternalError();
+      } catch (e) {
+        return apiInternalError(e);
       }
     }
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { config } from "../../config/config.js";
+import { config, ConfigError } from "../../config/config.js";
 import { generateApiKey, hashApiKey } from "../../src/core/apiKey.js";
 import type { PrSnapshot } from "../../src/core/exit.js";
 import { DiscordRest } from "../../src/discord/rest.js";
@@ -135,6 +135,7 @@ describe("handleApiReviewRequest", () => {
       post(null),
       post("prb_short"),
       new Request("https://bot/review-request", { method: "POST", headers: { Authorization: `Basic ${key}` } }),
+      new Request("https://bot/review-request", { method: "POST", headers: { Authorization: `Bearer  ${key}` } }),
     ]) {
       const response = await handleApiReviewRequest(request, deps(store));
       expect(response.status).toBe(401);
@@ -156,14 +157,30 @@ describe("handleApiReviewRequest", () => {
     expect(loader).not.toHaveBeenCalled();
   });
 
-  it("answers the JSON 500 when the config fails once the caller checks out", async () => {
-    const loader = vi.fn((): never => { throw new Error("config broken"); });
+  it("answers the JSON 500 when the config fails once the caller checks out, logging nothing more", async () => {
+    // `channelConfig` has already logged the ConfigError; a second line would
+    // only duplicate it.
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const loader = vi.fn((): never => { throw new ConfigError("REVIEW_CHANNEL_IDS is malformed"); });
     const response = await handleApiReviewRequest(post(key), deps(store, { config: loader }));
 
     expect(loader).toHaveBeenCalledTimes(1);
     expect(response.status).toBe(500);
     expect((await bodyOf(response)).result).toBe("error");
     expect(postedTo).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("accepts the Bearer scheme in any case", async () => {
+    const response = await handleApiReviewRequest(
+      new Request("https://bot/review-request", {
+        method: "POST",
+        headers: { Authorization: `bearer ${key}` },
+        body: JSON.stringify({ url: URL_OK, urgency: "soon" }),
+      }),
+      deps(store),
+    );
+    expect(response.status).toBe(201);
   });
 
   it("401s an unknown well-formed key", async () => {
@@ -183,6 +200,14 @@ describe("handleApiReviewRequest", () => {
       message: "Too many requests for this key. Try again in 3 minutes.",
     });
     expect(postedTo).toEqual([]);
+  });
+
+  it("never sends Retry-After: 0", async () => {
+    vi.spyOn(store, "useApiKey").mockResolvedValue({ kind: "limited", retryAfterMs: 0 });
+    const response = await handleApiReviewRequest(post(key), deps(store));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("1");
   });
 
   it("says 1 minute, not 1 minutes, when under a minute is left", async () => {
@@ -313,9 +338,16 @@ describe("handleApiReviewRequest", () => {
     await expect(work).resolves.toMatchObject({ kind: "created", slug: SLUG });
   });
 
-  it("answers the 500 as JSON when the store throws", async () => {
-    vi.spyOn(store, "useApiKey").mockRejectedValue(new Error("DO reset"));
+  it("answers the 500 as JSON when the store throws, and logs it without the key", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(store, "useApiKey").mockRejectedValue(new TypeError("DO reset"));
     const response = await handleApiReviewRequest(post(key), deps(store));
+
+    expect(errors).toHaveBeenCalledTimes(1);
+    const line = String(errors.mock.calls[0]![0]);
+    expect(JSON.parse(line)).toEqual({ apiRequestError: "TypeError: DO reset" });
+    expect(line).not.toContain(key);
+    expect(line).not.toContain(await hashApiKey(key));
 
     expect(response.status).toBe(500);
     expect(await bodyOf(response)).toEqual({
