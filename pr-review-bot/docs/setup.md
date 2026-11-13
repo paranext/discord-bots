@@ -330,9 +330,23 @@ Each teammate, once:
 3. Add the two values to the `env` block of `~/.claude/settings.json` by hand,
    then restart Claude Code. Never paste the key into a Claude conversation.
 
-Running `/review-key` again replaces the key. The plugin changes with the repo:
-after a release, teammates pick up changes with
-`claude plugin marketplace update pr-review-bot`.
+Running `/review-key` again replaces the key.
+
+The plugin pins `"version"` in `claude-plugin/.claude-plugin/plugin.json`,
+because `claude plugin validate --strict` fails without one. Claude Code gives
+users a new copy only when that string changes, so **any change under
+`claude-plugin/` must bump the version in the same PR**; pushing commits alone
+delivers nothing. After a release with a bump, a teammate gets it in two steps,
+then restarts Claude Code:
+
+```bash
+claude plugin marketplace update pr-review-bot
+claude plugin update pr-review-bot@pr-review-bot
+```
+
+The first only refreshes the catalog; the second updates the installed plugin.
+Or turn on **Enable auto-update** for the marketplace under **Marketplaces** in
+`/plugin`, and it happens in the background.
 
 ## Ongoing: track the App private key's age by hand
 

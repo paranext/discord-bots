@@ -259,7 +259,7 @@ this route; look in Workers Logs.
 | 405 | Not a POST. | A client bug. |
 | 422 | The request was refused for its own sake (merged, closed, not found, Blocking without a note, and so on). Same checks as the modal. | Nothing; the message says what to fix. |
 | 429 | The key made 20 requests in its fixed hour. `Retry-After` and the message say when. Every authenticated request counts, including rejected ones. | A runaway client loop if it repeats. |
-| 500 | A throw after the record may have been written. The body says so. | Find the `apiRequestError` line in Workers Logs. The PR may already be tracked, so don't request it again blind. |
+| 500 | An unexpected throw, after which the record may have been written. The body says so. | Find the log line in Workers Logs: `apiRequestError` for a throw while handling the request, or `configError` (naming the bad binding) when the channel config failed to load; a config failure is not also logged as `apiRequestError`. The PR may already be tracked, so don't request it again blind. |
 | 503 | Either the bot could not confirm membership (see below), or a rejection with `reason: "credential"`: the bot's own GitHub credential is failing. | See below. |
 
 **A burst of 503s** across different people means the bot cannot ask Discord

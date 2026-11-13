@@ -1230,15 +1230,12 @@ then the person can rotate by running the command again, or leave.
 **Secret scanning.** GitHub's built-in scanner does not recognise the `prb_`
 prefix, and the repo's gitleaks config uses only gitleaks' default rules, so a
 committed key would not be flagged. A custom pattern, `prb_[A-Za-z0-9_-]{43}`,
-would catch one. Custom patterns are available on public repositories and, for
-private ones, only with GitHub Secret Protection (a paid add-on). When this was
-written the only remote reachable from the working tree was a private
-repository on a personal account, whose API reports no `security_and_analysis`
-settings, so it could not be confirmed from here that the plan supports it;
-and repository settings are outside the code change. **Maintainer action:** in
-the deployed repository, Settings, Code security, Secret scanning, Custom
-patterns, add `prb_[A-Za-z0-9_-]{43}` (enable push protection for it if
-offered). If the plan does not offer custom patterns, nothing in the repo
+would catch one. Custom patterns are available on public repositories and, for private ones,
+only with GitHub Secret Protection (a paid add-on). Whether the deployed
+repository's plan supports them is unconfirmed, and changing repository
+settings is outside a code change. **Maintainer action:** check the deployed
+repository's Settings, Code security, Secret scanning, Custom patterns, and if
+offered add `prb_[A-Za-z0-9_-]{43}` (enable push protection for it too). If the plan does not offer custom patterns, nothing in the repo
 covers it; a gitleaks rule with the same regex in `.gitleaks.toml` would, at
 the cost of allowlisting any test fixture that looks like a key.
 

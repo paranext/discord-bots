@@ -55,8 +55,8 @@ the cron tick). The bot never reads message content, so it needs no
 privileged intent. A gateway would buy nothing
 here and cost a component this design doesn't need to run.
 
-**`POST /review-request`** (`src/handlers/apiRequest.ts`) is the second way in
-for a review request, from Claude Code. It authenticates a per-person key
+**`POST /review-request`** (`src/handlers/apiRequest.ts`) is one of two ways into
+`requestReview`, from Claude Code. It authenticates a per-person key
 (`Authorization: Bearer prb_...`), counts the request against the key's
 hourly limit, checks the key owner is still in the Discord server, then runs
 the same `requestReview` (`src/handlers/requestReview.ts`) that the
