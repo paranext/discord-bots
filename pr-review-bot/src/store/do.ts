@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { loadConfig } from "../../config/config.js";
 import { DiscordRest, makeDigestPublisher } from "../discord/rest.js";
+import { API_KEYS_STORAGE_KEY, issueKey, migrateApiKeys, revokeKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
 import { applyCommands, emptyState } from "./apply.js";
 import { commitTick, digestHashWriteBack, renderAndPatch, tickWriteBack } from "./memory.js";
 import { migrateState, type StoredState } from "./schema.js";
@@ -191,5 +192,39 @@ export class RecordsObject extends DurableObject<RecordsObjectEnv> implements St
 
   async readState(): Promise<StoreState> {
     return this.load();
+  }
+
+  /** Keys are read and written under their own storage key, never `STATE_KEY`
+   *  (see `API_KEYS_STORAGE_KEY`), and always through `migrateApiKeys`. */
+  private async loadApiKeys(): Promise<ApiKeyState> {
+    return migrateApiKeys(await this.ctx.storage.get(API_KEYS_STORAGE_KEY));
+  }
+
+  private async saveApiKeys(keys: ApiKeyState): Promise<void> {
+    await this.ctx.storage.put(API_KEYS_STORAGE_KEY, keys);
+  }
+
+  async issueApiKey(userId: string, hash: string, now: number): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await this.saveApiKeys(issueKey(await this.loadApiKeys(), userId, hash, now));
+    });
+  }
+
+  async useApiKey(hash: string, now: number): Promise<ApiKeyUse> {
+    // Read before entering blockConcurrencyWhile, like every config read here:
+    // a ConfigError thrown inside would reset the whole object.
+    const limit = this.config.apiRateLimit;
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const used = useKey(await this.loadApiKeys(), hash, now, limit);
+      // An unknown hash changed nothing, and anyone can send one: no write.
+      if (used.result.kind !== "unknown") await this.saveApiKeys(used.state);
+      return used.result;
+    });
+  }
+
+  async revokeApiKey(hash: string): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await this.saveApiKeys(revokeKey(await this.loadApiKeys(), hash));
+    });
   }
 }

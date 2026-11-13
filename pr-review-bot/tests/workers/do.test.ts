@@ -63,6 +63,24 @@ describe("RecordsObject", () => {
     expect(Object.keys(state.records)).toEqual([recordId(record)]);
   });
 
+  it("keeps api keys out of readState", async () => {
+    // readState feeds /health, /stats and every renderer; a key hash in there
+    // is one careless log line from leaking.
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-private"));
+    await stub.issueApiKey("u1", "hash-that-must-not-leak", T0);
+
+    expect(JSON.stringify(await stub.readState())).not.toContain("hash-that-must-not-leak");
+  });
+
+  it("persists api keys across stub calls", async () => {
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-persist"));
+    await stub.issueApiKey("u1", "h1", T0);
+
+    expect(await stub.useApiKey("h1", T0 + 1000)).toEqual({ kind: "ok", userId: "u1" });
+    await stub.revokeApiKey("h1");
+    expect(await stub.useApiKey("h1", T0 + 2000)).toEqual({ kind: "unknown" });
+  });
+
   it("refuses a second overlapping beginTick", async () => {
     const id = env.RECORDS.idFromName("test-lease");
     const stub = env.RECORDS.get(id);

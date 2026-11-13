@@ -1,0 +1,91 @@
+import type { Config } from "../../config/config.js";
+
+/**
+ * Keys live under their own Durable Object storage key, never in `StoreState`.
+ * `readState()` hands `StoreState` to /health, /stats and every renderer, so a
+ * hash stored there would travel down all of those paths; and a request's
+ * rate-count write would re-put the whole state blob instead of this small one.
+ */
+export const API_KEYS_STORAGE_KEY = "apiKeys";
+
+export interface ApiKeyEntry {
+  userId: string;
+  issuedAt: number;
+  /** Start of the current fixed rate-limit window. */
+  windowStart: number;
+  /** Requests counted in the window starting at `windowStart`. */
+  windowCount: number;
+}
+
+/**
+ * Carries its own `version` rather than riding on `CURRENT_SCHEMA_VERSION`,
+ * because it is stored apart from `StoreState`. `migrateApiKeys` is its one
+ * migration seam, in the spirit of `migrateState`.
+ */
+export interface ApiKeyState {
+  version: 1;
+  byHash: Record<string, ApiKeyEntry>;
+  /** One key per person: issuing a new one must find and drop the old hash. */
+  byUser: Record<string, string>;
+}
+
+export type ApiKeyUse = { kind: "ok"; userId: string } | { kind: "limited"; retryAfterMs: number } | { kind: "unknown" };
+
+export function emptyApiKeys(): ApiKeyState {
+  return { version: 1, byHash: {}, byUser: {} };
+}
+
+export function migrateApiKeys(stored: unknown): ApiKeyState {
+  if (stored === undefined) return emptyApiKeys();
+  const version = (stored as { version?: unknown }).version;
+  if (version === 1) return stored as ApiKeyState;
+  // Same reasoning as `migrateState`'s refusal: an unknown version is a
+  // rollback, and rewriting it would destroy what the newer build stored.
+  throw new Error(`Stored api keys are at version ${String(version)}, which this build does not understand.`);
+}
+
+export function issueKey(s: ApiKeyState, userId: string, hash: string, now: number): ApiKeyState {
+  const byHash = { ...s.byHash };
+  const previous = s.byUser[userId];
+  if (previous !== undefined) delete byHash[previous];
+  byHash[hash] = { userId, issuedAt: now, windowStart: now, windowCount: 0 };
+  return { ...s, byHash, byUser: { ...s.byUser, [userId]: hash } };
+}
+
+/**
+ * Fixed window: every authenticated request counts, and the window restarts
+ * on the first request at or after `windowStart + windowMs`. A limited request
+ * leaves the entry as it was: the window's end is fixed, so counting it could
+ * not change when the caller may retry.
+ */
+export function useKey(
+  s: ApiKeyState,
+  hash: string,
+  now: number,
+  limit: Config["apiRateLimit"],
+): { state: ApiKeyState; result: ApiKeyUse } {
+  const entry = s.byHash[hash];
+  if (entry === undefined) return { state: s, result: { kind: "unknown" } };
+
+  const windowOpen = now - entry.windowStart < limit.windowMs;
+  if (windowOpen && entry.windowCount >= limit.perWindow) {
+    return { state: s, result: { kind: "limited", retryAfterMs: entry.windowStart + limit.windowMs - now } };
+  }
+
+  const next: ApiKeyEntry = windowOpen
+    ? { ...entry, windowCount: entry.windowCount + 1 }
+    : { ...entry, windowStart: now, windowCount: 1 };
+  return { state: { ...s, byHash: { ...s.byHash, [hash]: next } }, result: { kind: "ok", userId: entry.userId } };
+}
+
+export function revokeKey(s: ApiKeyState, hash: string): ApiKeyState {
+  const entry = s.byHash[hash];
+  if (entry === undefined) return s;
+  const byHash = { ...s.byHash };
+  delete byHash[hash];
+  const byUser = { ...s.byUser };
+  // Only drop the user's pointer if it still points here; it always should,
+  // but a stale pointer must never take a newer key down with it.
+  if (byUser[entry.userId] === hash) delete byUser[entry.userId];
+  return { ...s, byHash, byUser };
+}
