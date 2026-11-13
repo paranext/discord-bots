@@ -1137,3 +1137,124 @@ records are left as written.
   on this one.
 - *The bot at the repository root, restructured later* — the later move would
   re-touch every path, the workflows and the plugin install path.
+
+## adr-self-served-api-keys
+
+**Status.** Accepted 2026-11-13.
+
+**Context.** The team works mainly in Claude Code, and asking for a review
+meant leaving it for Discord. A Claude Code plugin can call the bot over HTTP,
+but then the bot must know who is asking: the channel post is credited to a
+person, the post lands in a channel only some people can use, and the request
+can ask for Blocking, which pings people hardest. The worker URL is public
+knowledge and the repository is public, so nothing committed can be the
+credential. Two ways to issue a credential were on the table: the maintainer
+hands out keys, or each person mints their own.
+
+**Decision.** Keys are **self-served** through a new `/review-key` slash command
+and are **per person**. Running it in a review channel replies ephemerally with
+a key, shown once; running it again replaces the old key. Discord already
+proved who the person is, so no one waits on the maintainer and the key maps to
+a person without anyone keeping a list by hand.
+
+A key is `prb_` plus 32 random bytes in base64url (43 characters after the
+prefix). Only its SHA-256 is stored. A key has that much entropy, so a single
+fast hash is the right one: there is nothing to brute-force, and the hash is a
+lookup key, so no constant-time comparison is involved. The plaintext exists in
+the ephemeral reply and in the person's `~/.claude/settings.json`, nowhere on
+the bot's side.
+
+The hashes live under their **own Durable Object storage key**, `apiKeys`
+(`src/store/apiKeys.ts`), with their own `version` field and `migrateApiKeys`,
+and not inside `StoreState`. Two reasons. `readState()` is `load()`, which
+`/health`, `/stats` and every renderer use, so a hash inside `StoreState` would
+travel down all of those paths. And each request counts against a rate limit
+(20 per key per fixed hour), so a count kept in `StoreState` would re-put the
+whole blob of records and stats on every request. The rule in
+`adr-durable-object-schema-version` (a persisted shape carries a version and
+one migration seam) is applied to this key from day one, so it does not ride on
+`CURRENT_SCHEMA_VERSION`. Like `migrateState`, it refuses a version it does not
+know rather than rewriting it, because that is a rollback.
+
+**The endpoint fails closed on membership.** Each `POST /review-request` asks
+Discord whether the key's owner is still in the server (`GET
+/guilds/{guild}/members/{user}`) before posting anything. Posting on someone's
+behalf without knowing they are still a member is the worse outcome, so any
+answer that is not a clear "yes" is not a post. Mapping:
+- 200: proceed. The requester's name is `global_name ?? username`, the same
+  expression the modal uses.
+- 404 whose body has Discord error code **10007 (Unknown Member)**: 403, and
+  the key is deleted. **This is the only answer that revokes.**
+- Everything else (404 with 10004 Unknown Guild, 401, 403, 429, a 5xx, a
+  network throw, a body that is not JSON): 503, and the key is kept.
+
+Only 10007 revokes because every other failure says nothing about the person.
+Unknown Guild is what a wrong `DISCORD_GUILD_ID` or a removed bot looks like, so
+treating every 404 as "left" would delete each person's key as they used it
+after a misconfiguration, and everyone would have to re-mint. A 503 costs one
+retry later. `docs/operations.md` reads the two bursts accordingly: many 503s
+point at `DISCORD_GUILD_ID` or Discord itself, many 403s mean people left.
+
+**Accepted residual.** `/review-key` is gated on the review channels
+(`allowedChannelIds`), exactly like `/review-request`: without the gate, anyone
+in the server could mint a key and post into the review channel, including
+people who cannot see it or whom an admin has kept from the command. But
+the gate is checked when the key is *minted*. The endpoint checks only
+**server membership**, not access to the review channel, so a key keeps working
+after its owner loses access to the review channel while staying in the server
+(a role change, say). The API then accepts a request from someone the modal
+would no longer let in. This is accepted for the same reason
+`adr-command-only-requests` accepts that any server member can put a PR on the
+digest: the server's members are the team. It has the same trigger for
+revisiting: if the server ever admits people outside the org, or channel access
+starts to mean something, the endpoint has to check the owner's permissions in
+the review channel (or keys have to expire), and this ADR is superseded. Until
+then the person can rotate by running the command again, or leave.
+
+**Consequences.**
+- There is no list of keys and no admin revoke. Replacing a key is the person's
+  `/review-key`; leaving the server is what removes access.
+- A key in `~/.claude/settings.json` `env` is in the environment of every
+  subprocess Claude Code starts, MCP servers and hooks included. Accepted: it
+  can only request reviews as its owner, 20 an hour, and an OS keychain would
+  not work on all three platforms the team uses.
+- Approval is Claude Code's permission prompt, forced by a `PreToolUse` hook
+  that returns `ask` for any command that names the key. The README records the
+  documented gaps: bypass mode is not documented as honouring a hook's `ask`
+  (the skill then waits for a yes in chat), and a `tool.check` mod can approve
+  past the hook. This is a prompt, not a server guarantee, so the server still
+  enforces what it can (Blocking needs a note, the rate limit).
+- A re-request through the API clears any claim and pings the channel, as the
+  modal does, so the skill never retries a POST on its own.
+
+**Secret scanning.** GitHub's built-in scanner does not recognise the `prb_`
+prefix, and the repo's gitleaks config uses only gitleaks' default rules, so a
+committed key would not be flagged. A custom pattern, `prb_[A-Za-z0-9_-]{43}`,
+would catch one. Custom patterns are available on public repositories and, for
+private ones, only with GitHub Secret Protection (a paid add-on). When this was
+written the only remote reachable from the working tree was a private
+repository on a personal account, whose API reports no `security_and_analysis`
+settings, so it could not be confirmed from here that the plan supports it;
+and repository settings are outside the code change. **Maintainer action:** in
+the deployed repository, Settings, Code security, Secret scanning, Custom
+patterns, add `prb_[A-Za-z0-9_-]{43}` (enable push protection for it if
+offered). If the plan does not offer custom patterns, nothing in the repo
+covers it; a gitleaks rule with the same regex in `.gitleaks.toml` would, at
+the cost of allowlisting any test fixture that looks like a key.
+
+**Alternatives rejected.**
+- *The maintainer issues keys, with hashes in a Worker secret* — simpler to
+  build, but the maintainer becomes the bottleneck and keeps a key-to-person
+  mapping by hand, and every issue or revoke is a redeploy.
+- *One shared team key* — the post could not be credited, rate limits would
+  be shared, and removing a leaver would mean rotating it for everyone.
+- *Keys inside `StoreState`* — see above: leaks to every `readState()` caller
+  and re-puts the whole blob per request.
+- *Revoke on any 404, or on any failure* — signs everyone out over a
+  misconfiguration or a Discord outage.
+- *Fail open when Discord is unreachable* — a stranger's request could post
+  after their access ended, for as long as the outage lasts.
+- *Check the owner's channel permissions on every request* — the right fix if
+  the residual above ever matters, but it needs a second Discord call per
+  request and a permission computation for a risk the server's membership
+  already bounds today.

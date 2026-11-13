@@ -244,6 +244,43 @@ change locks everyone else out, and it degrades silently rather than loudly.
 - **Second owner:** _(name here before go-live — this is a real gap
   until someone is named)_
 
+## Review requests from Claude Code (`POST /review-request`)
+
+Every answer from this route is JSON. A person's Claude Code skill reports
+these to them; this is what each one means to you. `/health` doesn't cover
+this route; look in Workers Logs.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| 201 / 200 | Created / updated an existing row. `posted: false` means the record exists but the channel post failed. | Nothing, unless `posted: false` repeats: then check the bot's Discord permissions in the review channel. |
+| 400 | Body was not JSON with string `url` and `urgency` (and an optional string `note`). | A client bug. |
+| 401 | No key, a malformed one, or one the bot doesn't hold (replaced by a newer `/review-key`, or revoked). | The person runs `/review-key` again. |
+| 403 | Discord says the key's owner is not in the server (error 10007). The key was deleted. | Expected when someone leaves. |
+| 405 | Not a POST. | A client bug. |
+| 422 | The request was refused for its own sake (merged, closed, not found, Blocking without a note, and so on). Same checks as the modal. | Nothing; the message says what to fix. |
+| 429 | The key made 20 requests in its fixed hour. `Retry-After` and the message say when. Every authenticated request counts, including rejected ones. | A runaway client loop if it repeats. |
+| 500 | A throw after the record may have been written. The body says so. | Find the `apiRequestError` line in Workers Logs. The PR may already be tracked, so don't request it again blind. |
+| 503 | Either the bot could not confirm membership (see below), or a rejection with `reason: "credential"`: the bot's own GitHub credential is failing. | See below. |
+
+**A burst of 503s** across different people means the bot cannot ask Discord
+whether they are members. Membership fails closed: any answer other than
+"member" or "Unknown Member" is a 503 and the key is kept. Check, in order,
+`DISCORD_GUILD_ID` (a wrong id makes Discord answer Unknown Guild, error
+10004), that the bot is still in the server, and Discord's status page. A
+`reason: "credential"` 503 is the GitHub credential: treat it like the
+*Rotating credentials* section. Nothing was posted in either case, so people
+can simply try again once it is fixed, and no one loses a key.
+
+**A burst of 403s** means people left the server (a purge, or an
+offboarding). Each key is deleted as its owner is refused. Only a Discord
+"Unknown Member" answer revokes, so a 403 burst is never caused by a Discord
+outage or a bad `DISCORD_GUILD_ID` (those are 503s, which keep keys).
+
+There is no list of keys and no revoking someone else's key. A person who
+suspects theirs leaked runs `/review-key` in Discord: the new key replaces the
+old one at once. If a key is lost from a leaver's machine, leaving the server
+already ends its use.
+
 ## Someone pasted a link instead of using the command
 
 It isn't tracked, by design: the bot doesn't read channel messages. Point them
