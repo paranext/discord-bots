@@ -100,8 +100,19 @@ export function collectValues(components: unknown): Record<string, string> {
   return found;
 }
 
+/** A modal submission, flattened and judged. */
 export function parseSubmission(components: unknown, config: Config): SubmitParse {
-  const raw = collectValues(components);
+  return validateSubmission(collectValues(components), config);
+}
+
+/**
+ * Judges already-flattened `field id -> value` pairs. Split from
+ * `parseSubmission` so a caller that never had a modal (a plain JSON body) goes
+ * through the same checks, caps and rejections as one that did — a second
+ * validator is how two entry points come to accept different things. Missing
+ * keys read as empty strings, as they do when the modal omits a field.
+ */
+export function validateSubmission(raw: Record<string, string>, config: Config): SubmitParse {
   const rawUrl = raw[FIELD_IDS.url] ?? "";
 
   // Unnormalised APART FROM the two length caps: this is what the retry prefill
