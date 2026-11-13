@@ -1,0 +1,8 @@
+{
+  "name": "pr-review-bot",
+  "version": "1.0.0",
+  "description": "Request PR reviews in the team's review channel from Claude Code",
+  "author": {
+    "name": "pr-review-bot maintainers"
+  }
+}

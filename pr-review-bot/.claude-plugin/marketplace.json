@@ -1,0 +1,14 @@
+{
+  "name": "pr-review-bot",
+  "description": "The PR review bot's Claude Code plugin",
+  "owner": {
+    "name": "pr-review-bot maintainers"
+  },
+  "plugins": [
+    {
+      "name": "pr-review-bot",
+      "source": "./claude-plugin",
+      "description": "Request PR reviews in the team's review channel from Claude Code"
+    }
+  ]
+}
