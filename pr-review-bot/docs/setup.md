@@ -332,12 +332,13 @@ Each teammate, once:
 
 Running `/review-key` again replaces the key.
 
-The plugin pins `"version"` in `claude-plugin/.claude-plugin/plugin.json`,
-because `claude plugin validate --strict` fails without one. Claude Code gives
-users a new copy only when that string changes, so **any change under
-`claude-plugin/` must bump the version in the same PR**; pushing commits alone
-delivers nothing. After a release with a bump, a teammate gets it in two steps,
-then restarts Claude Code:
+The plugin has no `version` in `plugin.json` or the marketplace entry, on
+purpose: Claude Code then treats every new commit as a new version, so the
+plugin tracks the code and nobody has to remember a bump. (`claude plugin
+validate --strict` warns about the missing version; that is by design, and CI
+does not run it.) **Do not add a `version`**: a pinned one delivers nothing to
+teammates until it is bumped. After a release a teammate gets the change in two
+steps:
 
 ```bash
 claude plugin marketplace update pr-review-bot
@@ -345,8 +346,9 @@ claude plugin update pr-review-bot@pr-review-bot
 ```
 
 The first only refreshes the catalog; the second updates the installed plugin.
-Or turn on **Enable auto-update** for the marketplace under **Marketplaces** in
-`/plugin`, and it happens in the background.
+Then run `/reload-plugins` in a session, or restart Claude Code. Or turn on
+**Enable auto-update** for the marketplace under **Marketplaces** in `/plugin`,
+and it happens in the background.
 
 ## Ongoing: track the App private key's age by hand
 

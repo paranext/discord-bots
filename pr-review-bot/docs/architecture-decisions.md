@@ -1228,16 +1228,16 @@ then the person can rotate by running the command again, or leave.
   modal does, so the skill never retries a POST on its own.
 
 **Secret scanning.** GitHub's built-in scanner does not recognise the `prb_`
-prefix, and the repo's gitleaks config uses only gitleaks' default rules, so a
-committed key would not be flagged. A custom pattern, `prb_[A-Za-z0-9_-]{43}`,
-would catch one. Custom patterns are available on public repositories and, for private ones,
-only with GitHub Secret Protection (a paid add-on). Whether the deployed
-repository's plan supports them is unconfirmed, and changing repository
-settings is outside a code change. **Maintainer action:** check the deployed
-repository's Settings, Code security, Secret scanning, Custom patterns, and if
-offered add `prb_[A-Za-z0-9_-]{43}` (enable push protection for it too). If the plan does not offer custom patterns, nothing in the repo
-covers it; a gitleaks rule with the same regex in `.gitleaks.toml` would, at
-the cost of allowlisting any test fixture that looks like a key.
+prefix. CI runs gitleaks with `.gitleaks.toml`, which now has a rule
+(`pr-review-bot-api-key`, regex `prb_[A-Za-z0-9_-]{43}`) so a committed key
+fails the build; no test fixture contains a literal key, since tests generate
+them at runtime, so nothing is allowlisted. GitHub custom patterns remain an
+optional extra: they exist on public repositories and, for private ones, only
+with GitHub Secret Protection (a paid add-on). If the deployed repository's
+plan offers them, the maintainer can add the same regex under Settings, Code
+security, Secret scanning, Custom patterns, with push protection, which catches
+a key before it lands rather than in CI. Repository settings are outside a code
+change, so this is not done here.
 
 **Alternatives rejected.**
 - *The maintainer issues keys, with hashes in a Worker secret* — simpler to
