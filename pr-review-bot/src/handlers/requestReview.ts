@@ -61,11 +61,12 @@ export async function requestReview(
     return { kind: "rejected", rejection: parse.rejection, values: parse.values };
   }
   if (who === null) {
-    // Discord sends `member` in a guild and `user` in a DM, so this is
-    // unreachable in practice — but a silent `return` would leave the deferral
-    // hanging exactly as a thrown `fetch` does. Throwing routes it into
-    // `finishSubmit`'s safety net, which at least says something true.
-    throw new Error("modal submission carried neither member nor user");
+    // Callers must supply a requester; null is a caller bug, not user input.
+    // A silent `return` would leave the caller with no answer to give (the
+    // modal's deferral would hang exactly as a thrown `fetch` does). Throwing
+    // routes it into the caller's safety net, which at least says something
+    // true.
+    throw new Error("requestReview: valid submission with no requester");
   }
 
   const pr: ParsedPr = parse.pr;
