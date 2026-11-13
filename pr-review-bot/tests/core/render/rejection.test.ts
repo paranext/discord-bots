@@ -156,11 +156,11 @@ describe("apiRejectionMessage", () => {
   const cases: [SubmitRejection, string][] = [
     [
       { reason: "not-a-pr", detail: "is-issue" },
-      "That is not a GitHub pull request link. Use the https://github.com/owner/repo/pull/123 form.",
+      "That is not a GitHub pull request link. Use a link like https://github.com/owner/repo/pull/123.",
     ],
     [
       { reason: "url-too-long" },
-      `The link is longer than ${URL_MAX_LENGTH} characters. Send the plain https://github.com/owner/repo/pull/123 form.`,
+      `The link is longer than ${URL_MAX_LENGTH} characters. Send a plain link like https://github.com/owner/repo/pull/123.`,
     ],
     [{ reason: "invalid-urgency" }, `Unknown urgency. Use one of: ${KEYS}.`],
     [{ reason: "note-required" }, "Blocking needs a note saying what is blocked."],
@@ -182,9 +182,7 @@ describe("apiRejectionMessage", () => {
 
   it("never mentions the modal, a form to fill in, or markdown backticks", () => {
     for (const [rejection] of cases) {
-      // The URL-shape hint legitimately ends in "form" (as in "the ... form"),
-      // so that phrase is removed before checking for any other use of the word.
-      const message = apiRejectionMessage(rejection, config).replace("/pull/123 form", "/pull/123");
+      const message = apiRejectionMessage(rejection, config);
       expect(message).not.toContain("modal");
       expect(message).not.toContain("form");
       expect(message).not.toContain("`");

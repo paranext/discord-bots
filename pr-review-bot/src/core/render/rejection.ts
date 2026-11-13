@@ -72,9 +72,9 @@ function headline(rejection: SubmitRejection, config: Config): string {
 export function apiRejectionMessage(rejection: SubmitRejection, config: Config): string {
   switch (rejection.reason) {
     case "not-a-pr":
-      return "That is not a GitHub pull request link. Use the https://github.com/owner/repo/pull/123 form.";
+      return "That is not a GitHub pull request link. Use a link like https://github.com/owner/repo/pull/123.";
     case "url-too-long":
-      return `The link is longer than ${URL_MAX_LENGTH} characters. Send the plain https://github.com/owner/repo/pull/123 form.`;
+      return `The link is longer than ${URL_MAX_LENGTH} characters. Send a plain link like https://github.com/owner/repo/pull/123.`;
     case "invalid-urgency":
       return `Unknown urgency. Use one of: ${config.urgencies.map((u) => u.key).join(", ")}.`;
     case "note-required":
