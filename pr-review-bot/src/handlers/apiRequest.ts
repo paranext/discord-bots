@@ -1,8 +1,14 @@
+import type { Config } from "../../config/config.js";
 import { hashApiKey, isWellFormedApiKey } from "../core/apiKey.js";
 import { apiRejectionMessage } from "../core/render/rejection.js";
 import { requestReview, type RequestCoreDeps, type RequestOutcome } from "./requestReview.js";
 
-export interface ApiRequestDeps extends RequestCoreDeps {
+export interface ApiRequestDeps extends Omit<RequestCoreDeps, "config"> {
+  /** A loader, as on `/interactions`: the channel config is read only once the
+   *  caller has proved they hold a key and are in the server, so nobody
+   *  outside can learn the deploy is misconfigured or flood the logs with
+   *  `configError` lines. */
+  config: () => Config;
   guildId: string;
   waitUntil: (work: Promise<unknown>) => void;
 }
@@ -91,13 +97,13 @@ async function readFields(request: Request): Promise<Fields | null> {
   return { url, urgency, note: note ?? "" };
 }
 
-function outcomeResponse(outcome: RequestOutcome, deps: ApiRequestDeps): Response {
+function outcomeResponse(outcome: RequestOutcome, config: Config): Response {
   if (outcome.kind === "rejected") {
     const { rejection } = outcome;
     // A credential failure is the bot's problem, not the request's: 503 tells
     // the client that the same request may succeed later.
     return apiJson(
-      { result: "rejected", reason: rejection.reason, message: apiRejectionMessage(rejection, deps.config) },
+      { result: "rejected", reason: rejection.reason, message: apiRejectionMessage(rejection, config) },
       rejection.reason === "credential" ? 503 : 422,
     );
   }
@@ -129,7 +135,8 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
     if (use.kind === "limited") {
       const seconds = Math.ceil(use.retryAfterMs / 1000);
       const minutes = Math.max(1, Math.ceil(use.retryAfterMs / 60_000));
-      return apiError(`Too many requests for this key. Try again in ${minutes} minutes.`, 429, {
+      const wait = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+      return apiError(`Too many requests for this key. Try again in ${wait}.`, 429, {
         "Retry-After": String(seconds),
       });
     }
@@ -146,6 +153,9 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
       );
     }
 
+    // Inside the outer try, so a `ConfigError` still answers the JSON 500.
+    const config = deps.config();
+
     const fields = await readFields(request);
     if (fields === null) {
       return apiError("Send JSON with string url and urgency, and an optional string note.", 400);
@@ -155,11 +165,11 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
     // the runtime still lets the record and its post finish rather than
     // cutting the submit off half-done.
     const work = requestReview(
-      { raw: fields, requester: { id: use.userId, name: member.name }, channelId: deps.config.digestChannelId },
-      deps,
+      { raw: fields, requester: { id: use.userId, name: member.name }, channelId: config.digestChannelId },
+      { ...deps, config },
     );
     deps.waitUntil(work);
-    return outcomeResponse(await work, deps);
+    return outcomeResponse(await work, config);
   } catch {
     return apiInternalError();
   }

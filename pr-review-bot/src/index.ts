@@ -117,14 +117,14 @@ export default {
       if (request.method !== "POST") {
         return apiJson({ result: "error", message: "Use POST." }, 405, { Allow: "POST" });
       }
-      // The config is resolved here rather than passed as a loader, so a
-      // `ConfigError` has to be caught here too: every answer from this route is
-      // JSON, and the handler's own catch cannot see a throw that happens before
-      // it is called. The log line names the bad binding; the body never does.
+      // The channel config is passed as a loader, read only once the key and
+      // membership check out (as on `/interactions`). The handler catches its
+      // own throws; this catch covers building its deps, because every answer
+      // from this route is JSON.
       try {
         return await handleApiReviewRequest(request, {
           store: storeFor(env),
-          config: channelConfig(env),
+          config: () => channelConfig(env),
           rest: new DiscordRest(env.DISCORD_BOT_TOKEN),
           credentials: credentialsFor(env),
           now: () => Date.now(),

@@ -95,7 +95,7 @@ function publisher(): DigestPublisher {
 function deps(store: MemoryStore, over: Partial<ApiRequestDeps> = {}): ApiRequestDeps {
   return {
     store,
-    config,
+    config: () => config,
     rest: new DiscordRest("bot-token"),
     credentials: new CredentialProvider(secrets),
     now: () => NOW,
@@ -146,6 +146,26 @@ describe("handleApiReviewRequest", () => {
     expect(use).not.toHaveBeenCalled();
   });
 
+  it("401s a keyless request without reading the config", async () => {
+    // A misconfigured deploy must not show through to, or be logged for,
+    // someone who has not proved they hold a key.
+    const loader = vi.fn((): never => { throw new Error("config broken"); });
+    const response = await handleApiReviewRequest(post(null), deps(store, { config: loader }));
+
+    expect(response.status).toBe(401);
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it("answers the JSON 500 when the config fails once the caller checks out", async () => {
+    const loader = vi.fn((): never => { throw new Error("config broken"); });
+    const response = await handleApiReviewRequest(post(key), deps(store, { config: loader }));
+
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(500);
+    expect((await bodyOf(response)).result).toBe("error");
+    expect(postedTo).toEqual([]);
+  });
+
   it("401s an unknown well-formed key", async () => {
     const response = await handleApiReviewRequest(post(generateApiKey()), deps(store));
     expect(response.status).toBe(401);
@@ -163,6 +183,15 @@ describe("handleApiReviewRequest", () => {
       message: "Too many requests for this key. Try again in 3 minutes.",
     });
     expect(postedTo).toEqual([]);
+  });
+
+  it("says 1 minute, not 1 minutes, when under a minute is left", async () => {
+    vi.spyOn(store, "useApiKey").mockResolvedValue({ kind: "limited", retryAfterMs: 30_000 });
+    const response = await handleApiReviewRequest(post(key), deps(store));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("30");
+    expect((await bodyOf(response)).message).toBe("Too many requests for this key. Try again in 1 minute.");
   });
 
   it("posts and returns 201 with posted: true", async () => {
