@@ -200,6 +200,32 @@ describe("fetch", () => {
     }
   });
 
+  it("405s a non-POST /review-request", async () => {
+    const response = await worker.fetch(new Request("https://bot/review-request"), env, fetchCtx());
+    expect(response.status).toBe(405);
+  });
+
+  it("answers a failing /review-request with a JSON 500", async () => {
+    // A broken channel secret makes the route throw before the handler runs;
+    // an API client must still get a body it can parse, without the secret.
+    const broken = { ...env, REVIEW_CHANNEL_IDS: "nope" } as unknown as Env;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await worker.fetch(
+        new Request("https://bot/review-request", { method: "POST", body: "{}" }),
+        broken,
+        fetchCtx(),
+      );
+      expect(response.status).toBe(500);
+      expect(response.headers.get("Content-Type")).toBe("application/json");
+      const text = await response.text();
+      expect(text).not.toContain("nope");
+      expect(JSON.parse(text)).toMatchObject({ result: "error" });
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("still serves /health when the channel config is invalid", async () => {
     // /health is how an operator diagnoses a broken deploy, so a broken
     // channel secret must not take it down with the rest of the bot.

@@ -1,6 +1,7 @@
 import { config, ConfigError, loadConfig, type Config } from "../config/config.js";
 import { DiscordRest } from "./discord/rest.js";
 import { CredentialProvider } from "./github/credentials.js";
+import { apiInternalError, apiJson, handleApiReviewRequest } from "./handlers/apiRequest.js";
 import { handleHealth } from "./handlers/health.js";
 import { handleInteraction } from "./handlers/interactions.js";
 import { runTick } from "./handlers/scheduled.js";
@@ -110,6 +111,29 @@ export default {
         appId: env.DISCORD_APP_ID,
         origin: url.origin,
       });
+    }
+
+    if (url.pathname === "/review-request") {
+      if (request.method !== "POST") {
+        return apiJson({ result: "error", message: "Use POST." }, 405, { Allow: "POST" });
+      }
+      // The config is resolved here rather than passed as a loader, so a
+      // `ConfigError` has to be caught here too: every answer from this route is
+      // JSON, and the handler's own catch cannot see a throw that happens before
+      // it is called. The log line names the bad binding; the body never does.
+      try {
+        return await handleApiReviewRequest(request, {
+          store: storeFor(env),
+          config: channelConfig(env),
+          rest: new DiscordRest(env.DISCORD_BOT_TOKEN),
+          credentials: credentialsFor(env),
+          now: () => Date.now(),
+          guildId: env.DISCORD_GUILD_ID,
+          waitUntil: (work) => ctx.waitUntil(work),
+        });
+      } catch {
+        return apiInternalError();
+      }
     }
 
     return new Response("not found", { status: 404 });
