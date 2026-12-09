@@ -96,6 +96,25 @@ describe("RecordsObject", () => {
     });
   });
 
+  it("throws an unknown api-keys version to the caller without resetting the object", async () => {
+    // After a rollback, any well-formed key reaches useApiKey. Throwing inside
+    // blockConcurrencyWhile would reset the object and drop in-flight work.
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-rollback"));
+    await stub.apply([], { now: T0, rerender: false });
+    await runInDurableObject(stub, async (_instance: unknown, doState: DurableObjectState) => {
+      await doState.storage.put(API_KEYS_STORAGE_KEY, { version: 2, byHash: {}, byUser: {} });
+      const object = new RecordsObject(doState, env as unknown as RecordsObjectEnv);
+      const bcw = vi.spyOn(doState, "blockConcurrencyWhile");
+      await expect(object.useApiKey("h1", T0)).rejects.toThrow(/version 2/);
+      await expect(object.issueApiKey("u1", "h1", T0)).rejects.toThrow(/version 2/);
+      await expect(object.revokeApiKey("h1")).rejects.toThrow(/version 2/);
+      // Every callback resolved: none threw inside blockConcurrencyWhile.
+      for (const result of bcw.mock.results) await expect(result.value).resolves.toBeDefined();
+      // The newer build's keys were left as they were.
+      expect(await doState.storage.get(API_KEYS_STORAGE_KEY)).toEqual({ version: 2, byHash: {}, byUser: {} });
+    });
+  });
+
   it("does not write state for a rate-limited use", async () => {
     // A 429 changes nothing; writing it anyway costs a row-write per refusal.
     const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-limited"));
