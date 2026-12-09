@@ -74,8 +74,8 @@ to its owner and rate-limit window) and `byUser` (an owner to their one
 current hash). It has its own `version` and `migrateApiKeys`; it does not ride
 on `CURRENT_SCHEMA_VERSION`. The `Store` methods are `issueApiKey`,
 `useApiKey` (lookup and rate count in one call) and `revokeApiKey`. The
-Claude Code plugin lives in `claude-plugin/` and is listed by
-`.claude-plugin/marketplace.json`.
+Claude Code plugin lives in `claude-plugin/` and is listed by the repository
+root's `.claude-plugin/marketplace.json` (marketplace `discord-bots`).
 
 `GET /health` (`src/handlers/health.ts`) is a third, minor route — see
 Monitoring below. It is behind the `HEALTH_TOKEN` shared secret and answers

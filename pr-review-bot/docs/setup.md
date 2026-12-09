@@ -315,16 +315,16 @@ key reach each person through `/review-key`, never through the repo.
 Each teammate, once:
 
 1. Add this repo as a plugin marketplace and install the plugin, in a shell or
-   inside Claude Code (the repo must be readable by them; for a private fork
-   that means their `git` or `gh` login can clone it):
+   inside Claude Code (a fork works too, as long as their `git` or `gh` login
+   can clone it):
 
    ```bash
-   claude plugin marketplace add <owner>/<repo>
-   claude plugin install pr-review-bot@pr-review-bot
+   claude plugin marketplace add paranext/discord-bots
+   claude plugin install pr-review-bot@discord-bots
    ```
 
-   Inside a session the same steps are `/plugin marketplace add <owner>/<repo>`
-   and `/plugin install pr-review-bot@pr-review-bot`.
+   Inside a session the same steps are `/plugin marketplace add paranext/discord-bots`
+   and `/plugin install pr-review-bot@discord-bots`.
 2. Run `/review-key` in the review channel. The bot replies privately with a
    key (shown once) and a settings block.
 3. Add the two values to the `env` block of `~/.claude/settings.json` by hand,
@@ -341,8 +341,8 @@ teammates until it is bumped. After a release a teammate gets the change in two
 steps:
 
 ```bash
-claude plugin marketplace update pr-review-bot
-claude plugin update pr-review-bot@pr-review-bot
+claude plugin marketplace update discord-bots
+claude plugin update pr-review-bot@discord-bots
 ```
 
 The first only refreshes the catalog; the second updates the installed plugin.

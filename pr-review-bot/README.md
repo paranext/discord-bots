@@ -42,12 +42,12 @@ One-time setup:
 1. Add this repo as a plugin marketplace and install the plugin:
 
    ```bash
-   claude plugin marketplace add <owner>/<repo>
-   claude plugin install pr-review-bot@pr-review-bot
+   claude plugin marketplace add paranext/discord-bots
+   claude plugin install pr-review-bot@discord-bots
    ```
 
-   (Inside Claude Code: `/plugin marketplace add <owner>/<repo>`, then
-   `/plugin install pr-review-bot@pr-review-bot`.)
+   (Inside Claude Code: `/plugin marketplace add paranext/discord-bots`, then
+   `/plugin install pr-review-bot@discord-bots`.)
 2. In the review channel, run **`/review-key`**. The bot replies privately with
    your key, shown once, and the worker URL. Running it again replaces the key.
 3. Edit `~/.claude/settings.json` **by hand** and add both values to its `env`

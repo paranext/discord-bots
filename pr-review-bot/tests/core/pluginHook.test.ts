@@ -4,8 +4,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Paths from the repo root, the way the marketplace resolves a plugin `source`.
+// Paths from the bot's folder, and from the repository root, where the
+// marketplace lives and resolves a plugin `source`.
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+const fromRepoRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 const hookScript = fromRoot("claude-plugin/hooks/confirm-review-request.sh");
 
 // Runs the hook the way Claude Code does: the PreToolUse JSON arrives on stdin.
@@ -37,22 +39,22 @@ describe("confirm-review-request hook", () => {
 });
 
 describe("plugin manifests", () => {
-  const readJson = async (path: string) => JSON.parse(await readFile(fromRoot(path), "utf8")) as unknown;
+  const readJson = async (path: string) => JSON.parse(await readFile(path, "utf8")) as unknown;
 
   it("lists the plugin under the same name its own manifest uses, at a path that exists", async () => {
-    const marketplace = (await readJson(".claude-plugin/marketplace.json")) as {
+    const marketplace = (await readJson(fromRepoRoot(".claude-plugin/marketplace.json"))) as {
       plugins: { name: string; source: string }[];
     };
-    const plugin = (await readJson("claude-plugin/.claude-plugin/plugin.json")) as { name: string };
+    const plugin = (await readJson(fromRoot("claude-plugin/.claude-plugin/plugin.json"))) as { name: string };
 
     expect(marketplace.plugins).toHaveLength(1);
     const [entry] = marketplace.plugins;
     expect(entry?.name).toBe(plugin.name);
-    expect(existsSync(fromRoot(entry?.source ?? "missing"))).toBe(true);
+    expect(existsSync(fromRepoRoot(entry?.source ?? "missing"))).toBe(true);
   });
 
   it("runs the approval hook before Bash commands, from a script that ships with the plugin", async () => {
-    const config = (await readJson("claude-plugin/hooks/hooks.json")) as {
+    const config = (await readJson(fromRoot("claude-plugin/hooks/hooks.json"))) as {
       hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
     };
 
