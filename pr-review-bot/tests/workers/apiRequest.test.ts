@@ -157,7 +157,7 @@ describe("handleApiReviewRequest", () => {
     expect(loader).not.toHaveBeenCalled();
   });
 
-  it("answers the JSON 500 when the config fails once the caller checks out, logging nothing more", async () => {
+  it("answers the not-recorded 503 when the config fails once the caller checks out, logging nothing more", async () => {
     // `channelConfig` has already logged the ConfigError; a second line would
     // only duplicate it.
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -165,8 +165,9 @@ describe("handleApiReviewRequest", () => {
     const response = await handleApiReviewRequest(post(key), deps(store, { config: loader }));
 
     expect(loader).toHaveBeenCalledTimes(1);
-    expect(response.status).toBe(500);
-    expect((await bodyOf(response)).result).toBe("error");
+    // Nothing was recorded, so the answer must not say the PR may be tracked.
+    expect(response.status).toBe(503);
+    expect(await bodyOf(response)).toEqual({ result: "error", message: "Something went wrong before the request was recorded. Nothing was posted; try again later." });
     expect(postedTo).toEqual([]);
     expect(errors).not.toHaveBeenCalled();
   });
@@ -258,7 +259,8 @@ describe("handleApiReviewRequest", () => {
     expect(response.status).toBe(503);
     expect(await bodyOf(response)).toEqual({
       result: "error",
-      message: "The bot could not confirm you are in the server right now. Nothing was posted; try again shortly.",
+      message:
+        "The bot could not confirm you are in the server right now. Nothing was posted; try again shortly. This attempt still counts toward your hourly limit.",
     });
     expect((await store.useApiKey(await hashApiKey(key), NOW)).kind).toBe("ok");
   });
@@ -308,7 +310,6 @@ describe("handleApiReviewRequest", () => {
       { url: URL_OK },
       { url: 9, urgency: "soon" },
       { url: URL_OK, urgency: "soon", note: 3 },
-      { url: URL_OK, urgency: "soon", note: null },
     ]) {
       const response = await handleApiReviewRequest(post(key, body), deps(store));
       expect(response.status).toBe(400);
@@ -318,6 +319,14 @@ describe("handleApiReviewRequest", () => {
       });
     }
     expect(githubSpy).not.toHaveBeenCalled();
+  });
+
+  it("treats a null note as no note", async () => {
+    // Many JSON serializers write an absent optional field as null.
+    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "soon", note: null }), deps(store));
+
+    expect(response.status).toBe(201);
+    expect((await store.readState()).records[SLUG]?.note).toBeNull();
   });
 
   it("stores a note with quotes, dollar, backslash and newline exactly", async () => {
@@ -338,7 +347,7 @@ describe("handleApiReviewRequest", () => {
     await expect(work).resolves.toMatchObject({ kind: "created", slug: SLUG });
   });
 
-  it("answers the 500 as JSON when the store throws, and logs it without the key", async () => {
+  it("answers the not-recorded 503 as JSON when the key lookup throws, and logs it without the key", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(store, "useApiKey").mockRejectedValue(new TypeError("DO reset"));
     const response = await handleApiReviewRequest(post(key), deps(store));
@@ -349,6 +358,26 @@ describe("handleApiReviewRequest", () => {
     expect(line).not.toContain(key);
     expect(line).not.toContain(await hashApiKey(key));
 
+    expect(response.status).toBe(503);
+    expect(await bodyOf(response)).toEqual({ result: "error", message: "Something went wrong before the request was recorded. Nothing was posted; try again later." });
+  });
+
+  it("answers the not-recorded 503 when revoking a departed member's key throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    memberAnswer = () => new Response(JSON.stringify({ message: "Unknown Member", code: 10007 }), { status: 404 });
+    vi.spyOn(store, "revokeApiKey").mockRejectedValue(new Error("storage down"));
+    const response = await handleApiReviewRequest(post(key), deps(store));
+
+    expect(response.status).toBe(503);
+    expect(await bodyOf(response)).toEqual({ result: "error", message: "Something went wrong before the request was recorded. Nothing was posted; try again later." });
+  });
+
+  it("answers the may-be-tracked 500 only when recording itself throws", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(store, "apply").mockRejectedValue(new TypeError("DO reset"));
+    const response = await handleApiReviewRequest(post(key), deps(store));
+
+    expect(errors.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ apiRequestError: "TypeError: DO reset" }));
     expect(response.status).toBe(500);
     expect(await bodyOf(response)).toEqual({
       result: "error",

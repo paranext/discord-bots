@@ -34,7 +34,16 @@ export interface Requester {
 
 export type RequestOutcome =
   | { kind: "rejected"; rejection: SubmitRejection; values: SubmittedValues }
-  | { kind: "created" | "updated"; slug: string; title: string; postFailedStatus: number | null };
+  | {
+      kind: "created" | "updated";
+      slug: string;
+      title: string;
+      /** True only when the channel message was actually posted. */
+      posted: boolean;
+      /** Discord's status when the post was refused; null when it was posted,
+       *  or when it was never attempted because the record was gone. */
+      postFailedStatus: number | null;
+    };
 
 /**
  * The submit path proper, shared by every entry point so they cannot drift.
@@ -121,10 +130,14 @@ export async function requestReview(
   const state = await deps.store.readState();
   const record: PrRecord | undefined = state.records[slug];
 
+  // Stays false when the record is gone by the time it is read back (a tick
+  // mutated or purged it): nothing was posted, so nobody may claim it was.
+  let posted = false;
   let postFailedStatus: number | null = null;
   if (record !== undefined) {
     const post = await deps.rest.postContent(fields.channelId, renderRequestMessage(record, deps.config));
     if (post.ok) {
+      posted = true;
       await deps.store.apply([{ kind: "setRequestMessageId", id: slug, messageId: post.value.id }], {
         now,
         rerender: false,
@@ -137,5 +150,5 @@ export async function requestReview(
     }
   }
 
-  return { kind: created ? "created" : "updated", slug, title: record?.title ?? slug, postFailedStatus };
+  return { kind: created ? "created" : "updated", slug, title: record?.title ?? slug, posted, postFailedStatus };
 }

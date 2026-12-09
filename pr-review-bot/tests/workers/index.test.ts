@@ -227,7 +227,7 @@ describe("fetch", () => {
     }
   });
 
-  it("answers a /review-request that fails past auth with a JSON 500", async () => {
+  it("answers a /review-request that fails past auth with the JSON not-recorded 503", async () => {
     // A real key in the DO the worker reaches, and a member lookup that
     // succeeds, so the request gets as far as the broken channel config.
     const key = generateApiKey();
@@ -251,7 +251,7 @@ describe("fetch", () => {
         broken,
         fetchCtx(),
       );
-      expect(response.status).toBe(500);
+      expect(response.status).toBe(503);
       expect(response.headers.get("Content-Type")).toBe("application/json");
       const text = await response.text();
       expect(text).not.toContain("nope");

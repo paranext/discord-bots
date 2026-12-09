@@ -101,7 +101,7 @@ describe("requestReview", () => {
   it("returns created and posts once for a new PR", async () => {
     const outcome = await requestReview({ raw: raw(), requester: JOLIE, channelId: CHANNEL }, deps(store));
 
-    expect(outcome).toEqual({ kind: "created", slug: SLUG, title: "Fix marker parsing", postFailedStatus: null });
+    expect(outcome).toEqual({ kind: "created", slug: SLUG, title: "Fix marker parsing", posted: true, postFailedStatus: null });
     expect(postedTo).toEqual([CHANNEL]);
     expect((await store.readState()).records[SLUG]?.messageId).toBe("posted-1");
   });
@@ -138,8 +138,21 @@ describe("requestReview", () => {
     postStatus = 500;
     const outcome = await requestReview({ raw: raw(), requester: JOLIE, channelId: CHANNEL }, deps(store));
 
-    expect(outcome).toMatchObject({ kind: "created", postFailedStatus: 500 });
+    expect(outcome).toMatchObject({ kind: "created", posted: false, postFailedStatus: 500 });
     expect((await store.readState()).records[SLUG]).toBeDefined();
+  });
+
+  it("reports posted: false, and posts nothing, when the record is gone on read-back", async () => {
+    // A tick can mutate or purge the record between the upsert and readState.
+    const real = store.readState.bind(store);
+    vi.spyOn(store, "readState").mockImplementation(async () => {
+      const state = await real();
+      return { ...state, records: {} };
+    });
+    const outcome = await requestReview({ raw: raw(), requester: JOLIE, channelId: CHANNEL }, deps(store));
+
+    expect(outcome).toMatchObject({ kind: "created", posted: false, postFailedStatus: null });
+    expect(postedTo).toEqual([]);
   });
 
   it.each([

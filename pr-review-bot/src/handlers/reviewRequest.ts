@@ -227,10 +227,11 @@ async function submit(interaction: SubmitInteraction, deps: RequestDeps): Promis
 
   // The record is already stored, so the row is on the list either way. Say
   // what failed rather than implying nothing happened.
-  const postedNote =
-    outcome.postFailedStatus === null
-      ? ""
-      : ` I could not post the request message in the channel (Discord said ${outcome.postFailedStatus}), so nobody was pinged — but the PR is tracked.`;
+  const postedNote = outcome.posted
+    ? ""
+    : outcome.postFailedStatus !== null
+      ? ` I could not post the request message in the channel (Discord said ${outcome.postFailedStatus}), so nobody was pinged — but the PR is tracked.`
+      : " I did not post the request message in the channel, so nobody was pinged. Check /review-list to see whether the PR is tracked.";
 
   await editReply(deps, interaction, "confirm the request", {
     content:

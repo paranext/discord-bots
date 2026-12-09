@@ -1,7 +1,7 @@
 import { ConfigError, type Config } from "../../config/config.js";
 import { hashApiKey, isWellFormedApiKey } from "../core/apiKey.js";
 import { apiRejectionMessage } from "../core/render/rejection.js";
-import { requestReview, type RequestCoreDeps, type RequestOutcome } from "./requestReview.js";
+import { requestReview, type RequestCoreDeps, type RequestOutcome, type Requester } from "./requestReview.js";
 
 export interface ApiRequestDeps extends Omit<RequestCoreDeps, "config"> {
   /** A loader, as on `/interactions`: the channel config is read only once the
@@ -26,6 +26,15 @@ const UNKNOWN_MEMBER = 10007;
 export const API_INTERNAL_ERROR_MESSAGE =
   "Something went wrong while recording that request, and the bot cannot tell how far it got. The PR may already be tracked; check /review-list before requesting it again.";
 
+/**
+ * For a throw before `requestReview` ran: a config that failed to load, or a
+ * store error while checking or revoking the key. Nothing was recorded or
+ * posted, so unlike the 500 it is safe to send again; 503 because a later try
+ * may succeed once the operator fixes it.
+ */
+export const API_NOT_RECORDED_MESSAGE =
+  "Something went wrong before the request was recorded. Nothing was posted; try again later.";
+
 /** Every answer from this route is JSON, so a client can always parse it. */
 export function apiJson(body: unknown, status: number, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -46,10 +55,21 @@ function apiError(message: string, status: number, headers: Record<string, strin
  * has already logged it.
  */
 export function apiInternalError(e: unknown): Response {
+  logApiError(e);
+  return apiError(API_INTERNAL_ERROR_MESSAGE, 500);
+}
+
+/** The 503 for a throw before anything was recorded (see
+ *  `API_NOT_RECORDED_MESSAGE`), logged the same way as the 500. */
+export function apiNotRecordedError(e: unknown): Response {
+  logApiError(e);
+  return apiError(API_NOT_RECORDED_MESSAGE, 503);
+}
+
+function logApiError(e: unknown): void {
   if (!(e instanceof ConfigError)) {
     console.error(JSON.stringify({ apiRequestError: e instanceof Error ? `${e.name}: ${e.message}` : String(e) }));
   }
-  return apiError(API_INTERNAL_ERROR_MESSAGE, 500);
 }
 
 /** The key from `Authorization: Bearer <key>`, or null when it is missing or
@@ -104,7 +124,8 @@ async function readFields(request: Request): Promise<Fields | null> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const { url, urgency, note } = body as Record<string, unknown>;
   if (typeof url !== "string" || typeof urgency !== "string") return null;
-  if (note !== undefined && typeof note !== "string") return null;
+  // null as well as absent: many serializers write an optional field as null.
+  if (note !== undefined && note !== null && typeof note !== "string") return null;
   return { url, urgency, note: note ?? "" };
 }
 
@@ -119,10 +140,12 @@ function outcomeResponse(outcome: RequestOutcome, config: Config): Response {
     );
   }
   return apiJson(
-    { result: outcome.kind, pr: outcome.slug, title: outcome.title, posted: outcome.postFailedStatus === null },
+    { result: outcome.kind, pr: outcome.slug, title: outcome.title, posted: outcome.posted },
     outcome.kind === "created" ? 201 : 200,
   );
 }
+
+type Admitted = { fields: Fields; requester: Requester; config: Config };
 
 /**
  * `POST /review-request`: the modal's submit path, reached with a per-person
@@ -134,56 +157,69 @@ function outcomeResponse(outcome: RequestOutcome, config: Config): Response {
  * key's limit before anything reaches Discord or GitHub; and membership is
  * checked live on every request, so leaving the server ends the key's use even
  * though it was minted while its owner was in. Never log the header or the key.
+ *
+ * A throw before `requestReview` runs is a 503 that says nothing was recorded;
+ * only a throw from `requestReview` itself gets the 500 that says it may have.
  */
 export async function handleApiReviewRequest(request: Request, deps: ApiRequestDeps): Promise<Response> {
+  let admitted: Admitted | Response;
   try {
-    const key = bearerKey(request.headers.get("Authorization"));
-    if (key === null) return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
+    admitted = await admit(request, deps);
+  } catch (e) {
+    return apiNotRecordedError(e);
+  }
+  if (admitted instanceof Response) return admitted;
 
-    const hash = await hashApiKey(key);
-    const use = await deps.store.useApiKey(hash, deps.now());
-    if (use.kind === "unknown") return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
-    if (use.kind === "limited") {
-      // At least 1: `Retry-After: 0` invites an immediate retry the window
-      // would still refuse.
-      const seconds = Math.max(1, Math.ceil(use.retryAfterMs / 1000));
-      const minutes = Math.max(1, Math.ceil(use.retryAfterMs / 60_000));
-      const wait = minutes === 1 ? "1 minute" : `${minutes} minutes`;
-      return apiError(`Too many requests for this key. Try again in ${wait}.`, 429, {
-        "Retry-After": String(seconds),
-      });
-    }
-
-    const member = await checkMember(use.userId, deps);
-    if (member.kind === "gone") {
-      await deps.store.revokeApiKey(hash);
-      return apiError("You are no longer in the server, so your key was removed.", 403);
-    }
-    if (member.kind === "unknown") {
-      return apiError(
-        "The bot could not confirm you are in the server right now. Nothing was posted; try again shortly.",
-        503,
-      );
-    }
-
-    // Inside the outer try, so a `ConfigError` still answers the JSON 500.
-    const config = deps.config();
-
-    const fields = await readFields(request);
-    if (fields === null) {
-      return apiError("Send JSON with string url and urgency, and an optional string note.", 400);
-    }
-
+  const { fields, requester, config } = admitted;
+  try {
     // Handed to `waitUntil` as well as awaited: if the client hangs up mid-way,
     // the runtime still lets the record and its post finish rather than
     // cutting the submit off half-done.
-    const work = requestReview(
-      { raw: fields, requester: { id: use.userId, name: member.name }, channelId: config.digestChannelId },
-      { ...deps, config },
-    );
+    const work = requestReview({ raw: fields, requester, channelId: config.digestChannelId }, { ...deps, config });
     deps.waitUntil(work);
     return outcomeResponse(await work, config);
   } catch (e) {
     return apiInternalError(e);
   }
+}
+
+/** Everything before the request is recorded: the key, its limit, membership,
+ *  the config and the body. Answers a refusal as a `Response`. */
+async function admit(request: Request, deps: ApiRequestDeps): Promise<Admitted | Response> {
+  const key = bearerKey(request.headers.get("Authorization"));
+  if (key === null) return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
+
+  const hash = await hashApiKey(key);
+  const use = await deps.store.useApiKey(hash, deps.now());
+  if (use.kind === "unknown") return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
+  if (use.kind === "limited") {
+    // At least 1: `Retry-After: 0` invites an immediate retry the window
+    // would still refuse.
+    const seconds = Math.max(1, Math.ceil(use.retryAfterMs / 1000));
+    const minutes = Math.max(1, Math.ceil(use.retryAfterMs / 60_000));
+    const wait = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+    return apiError(`Too many requests for this key. Try again in ${wait}.`, 429, {
+      "Retry-After": String(seconds),
+    });
+  }
+
+  const member = await checkMember(use.userId, deps);
+  if (member.kind === "gone") {
+    await deps.store.revokeApiKey(hash);
+    return apiError("You are no longer in the server, so your key was removed.", 403);
+  }
+  if (member.kind === "unknown") {
+    return apiError(
+      "The bot could not confirm you are in the server right now. Nothing was posted; try again shortly. This attempt still counts toward your hourly limit.",
+      503,
+    );
+  }
+
+  const config = deps.config();
+
+  const fields = await readFields(request);
+  if (fields === null) {
+    return apiError("Send JSON with string url and urgency, and an optional string note.", 400);
+  }
+  return { fields, requester: { id: use.userId, name: member.name }, config };
 }

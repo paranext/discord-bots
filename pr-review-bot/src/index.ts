@@ -1,7 +1,7 @@
 import { config, ConfigError, loadConfig, type Config } from "../config/config.js";
 import { DiscordRest } from "./discord/rest.js";
 import { CredentialProvider } from "./github/credentials.js";
-import { apiInternalError, apiJson, handleApiReviewRequest } from "./handlers/apiRequest.js";
+import { apiJson, apiNotRecordedError, handleApiReviewRequest } from "./handlers/apiRequest.js";
 import { handleHealth } from "./handlers/health.js";
 import { handleInteraction } from "./handlers/interactions.js";
 import { runTick } from "./handlers/scheduled.js";
@@ -132,7 +132,8 @@ export default {
           waitUntil: (work) => ctx.waitUntil(work),
         });
       } catch (e) {
-        return apiInternalError(e);
+        // Building the deps failed, so nothing ran: nothing was recorded.
+        return apiNotRecordedError(e);
       }
     }
 
