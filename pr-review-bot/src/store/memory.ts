@@ -1,4 +1,4 @@
-import type { Config } from "../../config/config.js";
+import { config as staticConfig, type Config } from "../../config/config.js";
 import { renderDailyPost } from "../core/render/daily.js";
 import { renderDigest } from "../core/render/digest.js";
 import { emptyApiKeys, issueKey, revokeKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
@@ -405,7 +405,9 @@ export class MemoryStore implements Store {
   }
 
   async useApiKey(hash: string, now: number): Promise<ApiKeyUse> {
-    const used = useKey(this.apiKeys, hash, now, this.config.apiRateLimit);
+    // The static config, as in the Durable Object: the limit is not part of
+    // the injected config there, so a test must not be able to change it here.
+    const used = useKey(this.apiKeys, hash, now, staticConfig.apiRateLimit);
     this.apiKeys = used.state;
     return used.result;
   }
