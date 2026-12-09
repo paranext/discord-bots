@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { config } from "../../../config/config.js";
-import { renderRejection, RETRY_PREFIX, retryCustomId } from "../../../src/core/render/rejection.js";
-import { URL_MAX_LENGTH, type SubmittedValues } from "../../../src/core/submit.js";
+import { apiRejectionMessage, renderRejection, RETRY_PREFIX, retryCustomId } from "../../../src/core/render/rejection.js";
+import { URL_MAX_LENGTH, type SubmitRejection, type SubmittedValues } from "../../../src/core/submit.js";
 
 const values: SubmittedValues = {
   url: "https://github.com/someone/else/pull/1",
@@ -148,5 +148,51 @@ describe("renderRejection — a level with no emoji", () => {
       config: noEmoji,
     });
     expect(content).toContain("🔥 Blocking, Soon, 🧊");
+  });
+});
+
+describe("apiRejectionMessage", () => {
+  const KEYS = config.urgencies.map((u) => u.key).join(", ");
+  const cases: [SubmitRejection, string][] = [
+    [
+      { reason: "not-a-pr", detail: "is-issue" },
+      "That is not a GitHub pull request link. Use a link like https://github.com/owner/repo/pull/123.",
+    ],
+    [
+      { reason: "url-too-long" },
+      `The link is longer than ${URL_MAX_LENGTH} characters. Send a plain link like https://github.com/owner/repo/pull/123.`,
+    ],
+    [{ reason: "invalid-urgency" }, `Unknown urgency. Use one of: ${KEYS}.`],
+    [{ reason: "note-required" }, "Blocking needs a note saying what is blocked. Add a note field and send again."],
+    [{ reason: "merged" }, "That PR is already merged, so there is nothing to review."],
+    [{ reason: "closed" }, "That PR is closed, so there is nothing to review."],
+    [
+      { reason: "not-found", slug: "o/r/1" },
+      "The bot could not read o/r/1: the PR does not exist or the bot cannot see it. Check the PR number; if it is right, the repo is private to the bot.",
+    ],
+    [
+      { reason: "credential", slug: "o/r/1" },
+      "The bot's GitHub credential is failing, so it could not check o/r/1. Nothing was recorded; this needs the bot's maintainer.",
+    ],
+  ];
+
+  it.each(cases)("words %j for an API client", (rejection, expected) => {
+    expect(apiRejectionMessage(rejection, config)).toBe(expected);
+  });
+
+  it("never mentions the modal, a form to fill in, or markdown backticks", () => {
+    for (const [rejection] of cases) {
+      const message = apiRejectionMessage(rejection, config);
+      expect(message).not.toContain("modal");
+      expect(message).not.toContain("form");
+      expect(message).not.toContain("`");
+    }
+  });
+
+  it("falls back to Blocking when no level requires a note", () => {
+    const noNote = { ...config, urgencies: config.urgencies.map((u) => ({ ...u, requiresNote: false })) };
+    expect(apiRejectionMessage({ reason: "note-required" }, noNote)).toBe(
+      "Blocking needs a note saying what is blocked. Add a note field and send again.",
+    );
   });
 });

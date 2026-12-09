@@ -25,6 +25,12 @@ const REVIEW_REQUEST = {
   type: 1,
 };
 
+const REVIEW_KEY = {
+  name: "review-key",
+  description: "Get a key for requesting reviews from Claude Code, privately",
+  type: 1,
+};
+
 const appId = process.env["DISCORD_APP_ID"];
 const guildId = process.env["DISCORD_GUILD_ID"];
 const token = process.env["DISCORD_BOT_TOKEN"];
@@ -33,7 +39,7 @@ if (appId === undefined || guildId === undefined || token === undefined) {
   process.exit(1);
 }
 
-const commands = [REVIEW_LIST, REVIEW_STATS, REVIEW_REQUEST];
+const commands = [REVIEW_LIST, REVIEW_STATS, REVIEW_REQUEST, REVIEW_KEY];
 
 const response = await fetch(`https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`, {
   method: "PUT",

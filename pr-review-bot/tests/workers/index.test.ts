@@ -1,5 +1,6 @@
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateApiKey, hashApiKey } from "../../src/core/apiKey.js";
 import worker from "../../src/index.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -195,6 +196,66 @@ describe("fetch", () => {
       const response = await worker.fetch(request, broken, fetchCtx());
       expect(response.status).toBe(401);
       expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("405s a non-POST /review-request", async () => {
+    const response = await worker.fetch(new Request("https://bot/review-request"), env, fetchCtx());
+    expect(response.status).toBe(405);
+    // JSON like every other answer on this route, so the skill can read it.
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Allow")).toBe("POST");
+  });
+
+  it("401s a keyless /review-request on a misconfigured deploy, and logs nothing", async () => {
+    // The config is read only once the key and membership check out, as on
+    // /interactions, so an outsider cannot learn of it or flood the logs.
+    const broken = { ...env, REVIEW_CHANNEL_IDS: "nope" } as unknown as Env;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await worker.fetch(
+        new Request("https://bot/review-request", { method: "POST", body: "{}" }),
+        broken,
+        fetchCtx(),
+      );
+      expect(response.status).toBe(401);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("answers a /review-request that fails past auth with the JSON not-recorded 503", async () => {
+    // A real key in the DO the worker reaches, and a member lookup that
+    // succeeds, so the request gets as far as the broken channel config.
+    const key = generateApiKey();
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("v1"));
+    await stub.issueApiKey("u-index", await hashApiKey(key), Date.now());
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      if (urlOf(input).includes("/members/")) {
+        return new Response(JSON.stringify({ user: { id: "u-index", username: "someone" } }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    });
+    const broken = { ...env, REVIEW_CHANNEL_IDS: "nope", DISCORD_BOT_TOKEN: "bot-token" } as unknown as Env;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await worker.fetch(
+        new Request("https://bot/review-request", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ url: "https://github.com/paranext/paranext-core/pull/9", urgency: "soon" }),
+        }),
+        broken,
+        fetchCtx(),
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Content-Type")).toBe("application/json");
+      const text = await response.text();
+      expect(text).not.toContain("nope");
+      expect(JSON.parse(text)).toMatchObject({ result: "error" });
     } finally {
       errors.mockRestore();
     }

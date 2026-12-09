@@ -7,6 +7,16 @@ project, with its own dependencies, tests, docs and deploy.
 |---|---|
 | [`pr-review-bot/`](pr-review-bot/README.md) | Keeps one always-current "Needs review" list pinned in the review channel, fed by `/review-request` |
 
+## Claude Code plugins
+
+```bash
+claude plugin marketplace add paranext/discord-bots
+claude plugin install pr-review-bot@discord-bots
+```
+
+See [`pr-review-bot/README.md`](pr-review-bot/README.md#from-claude-code) for
+the rest of the setup.
+
 ## Working on a bot
 
 Run everything from the bot's folder:
@@ -28,6 +38,11 @@ npm test
   `<BOT>_DEPLOY_ENABLED` and an environment `<bot>-production`.
 - Any known-safe test secrets allowlisted in the root `.gitleaks.toml` and
   `.github/secret_scanning.yml`, with paths starting at the bot's folder.
+
+- A Claude Code plugin, if it has one, listed in the root
+  `.claude-plugin/marketplace.json` (marketplace `discord-bots`) with `source`
+  pointing into the bot's folder. Claude Code only reads the marketplace from
+  the repository root.
 
 `gitleaks.yml` scans every change in the repository, whichever folder it
 touches. See `pr-review-bot/docs/architecture-decisions.md`,

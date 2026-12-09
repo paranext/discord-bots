@@ -274,9 +274,13 @@ the same shape as `npm run preview`. (It used to be documented as
 `npx tsx …`; `tsx` is not a dependency of this repo, so that line asked npm
 to fetch a package nothing here declares.)
 
-This registers `/review-list`, `/review-request` and `/review-stats`; there
-is no flag. When a release adds a command (`/review-stats` was added with
-schema v7), the next deploy registers it; no manual step.
+This registers `/review-key`, `/review-list`, `/review-request` and
+`/review-stats`; there is no flag. When a release adds a command
+(`/review-stats` was added with schema v7, `/review-key` with review requests
+from Claude Code), the next deploy registers it; no manual step. If a
+deployment predates `/review-key`, re-run the command above (or the Deploy
+workflow) once so it appears in Discord. `/review-key` is gated on the same
+review channels as `/review-request` (`REVIEW_CHANNEL_IDS`).
 
 Then announce it to the team, and set the channel topic (or pin a message)
 saying: "Use `/review-request` to ask for a review. Pasted links aren't
@@ -299,6 +303,52 @@ returns 503 instead.
 
 Also try a `:code_review:` reaction claim once on the live server. Discord's
 docs don't say whether reading reactions needs Read Message History.
+
+## Optional: install the Claude Code plugin
+
+This lets a teammate request a review from Claude Code (README, "From Claude
+Code"). It needs step 15 done, so `/review-key` exists, and a worker whose
+`DISCORD_GUILD_ID` is correct: the endpoint checks membership live on every
+request. Nothing about the plugin is deploy-specific; the worker URL and the
+key reach each person through `/review-key`, never through the repo.
+
+Each teammate, once:
+
+1. Add this repo as a plugin marketplace and install the plugin, in a shell or
+   inside Claude Code (a fork works too, as long as their `git` or `gh` login
+   can clone it):
+
+   ```bash
+   claude plugin marketplace add paranext/discord-bots
+   claude plugin install pr-review-bot@discord-bots
+   ```
+
+   Inside a session the same steps are `/plugin marketplace add paranext/discord-bots`
+   and `/plugin install pr-review-bot@discord-bots`.
+2. Run `/review-key` in the review channel. The bot replies privately with a
+   key (shown once) and a settings block.
+3. Add the two values to the `env` block of `~/.claude/settings.json` by hand,
+   then restart Claude Code. Never paste the key into a Claude conversation.
+
+Running `/review-key` again replaces the key.
+
+The plugin has no `version` in `plugin.json` or the marketplace entry, on
+purpose: Claude Code then treats every new commit as a new version, so the
+plugin tracks the code and nobody has to remember a bump. (`claude plugin
+validate --strict` warns about the missing version; that is by design, and CI
+does not run it.) **Do not add a `version`**: a pinned one delivers nothing to
+teammates until it is bumped. After a release a teammate gets the change in two
+steps:
+
+```bash
+claude plugin marketplace update discord-bots
+claude plugin update pr-review-bot@discord-bots
+```
+
+The first only refreshes the catalog; the second updates the installed plugin.
+Then run `/reload-plugins` in a session, or restart Claude Code. Or turn on
+**Enable auto-update** for the marketplace under **Marketplaces** in `/plugin`,
+and it happens in the background.
 
 ## Ongoing: track the App private key's age by hand
 

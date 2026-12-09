@@ -9,7 +9,7 @@ file to find it.
 ## The two entry points
 
 `src/index.ts` is the whole worker. It exposes exactly two entry points and
-nothing else:
+nothing else, apart from the HTTP routes described after them:
 
 - **`POST /interactions`** (`src/handlers/interactions.ts`) — every Discord
   interaction. Verifies Discord's Ed25519 signature (`src/discord/verify.ts`)
@@ -54,6 +54,28 @@ is pushed to the worker by Discord itself; pins and reactions are pulled by
 the cron tick). The bot never reads message content, so it needs no
 privileged intent. A gateway would buy nothing
 here and cost a component this design doesn't need to run.
+
+**`POST /review-request`** (`src/handlers/apiRequest.ts`) is one of two ways into
+`requestReview`, from Claude Code. It authenticates a per-person key
+(`Authorization: Bearer prb_...`), counts the request against the key's
+hourly limit, checks the key owner is still in the Discord server, then runs
+the same `requestReview` (`src/handlers/requestReview.ts`) that the
+`/review-request` modal's submit calls. That function is Discord-free and
+returns an outcome (rejected, created, updated); the modal adapter
+(`src/handlers/reviewRequest.ts`) turns it into Discord replies and the API
+handler turns it into JSON. Two entry points, one submit path, so they cannot
+disagree about what a valid request is. API requests post to
+`config.digestChannelId`. Keys are issued by the `/review-key` slash command
+(`src/handlers/reviewKey.ts`). See `adr-self-served-api-keys`.
+
+The keys live in the Durable Object under their own storage key, `apiKeys`
+(`src/store/apiKeys.ts`), not in `StoreState`: `byHash` (the SHA-256 of a key
+to its owner and rate-limit window) and `byUser` (an owner to their one
+current hash). It has its own `version` and `migrateApiKeys`; it does not ride
+on `CURRENT_SCHEMA_VERSION`. The `Store` methods are `issueApiKey`,
+`useApiKey` (lookup and rate count in one call) and `revokeApiKey`. The
+Claude Code plugin lives in `claude-plugin/` and is listed by the repository
+root's `.claude-plugin/marketplace.json` (marketplace `discord-bots`).
 
 `GET /health` (`src/handlers/health.ts`) is a third, minor route — see
 Monitoring below. It is behind the `HEALTH_TOKEN` shared secret and answers
@@ -205,7 +227,9 @@ not grow with the list.
 ## Data flow: a link becomes a digest row
 
 1. Someone runs `/review-request` in the review channel
-   (`src/handlers/reviewRequest.ts`). Any owner and repo is accepted; there is
+   (`src/handlers/reviewRequest.ts`), or Claude Code sends `POST /review-request`
+   (`src/handlers/apiRequest.ts`). Both hand the fields to `requestReview`
+   (`src/handlers/requestReview.ts`). Any owner and repo is accepted; there is
    no repo list. The submit parses the PR link (`parsePrUrl`,
    `src/core/urls.ts`), checks the form fields, and looks the PR up on GitHub
    with the credential `routeOwner` picks. A PR that is not found (a typo, or a
@@ -281,6 +305,7 @@ records the set and acts on nothing. See
 | Monitoring | `src/handlers/health.ts` |
 | `/review-list` | `src/handlers/reviewList.ts` |
 | Review stats | `src/core/stats/` (entries, fold, figures), `src/core/render/stats.ts`, `src/handlers/stats.ts`, `foldStats` in `src/handlers/scheduled.ts` |
+| Review requests from Claude Code | `src/handlers/apiRequest.ts`, `src/handlers/requestReview.ts`, `src/handlers/reviewKey.ts`, `src/store/apiKeys.ts`, `src/core/apiKey.ts`, `claude-plugin/` |
 | Preview harness | `preview/build.ts`, `npm run preview` |
 
 ## Testing notes

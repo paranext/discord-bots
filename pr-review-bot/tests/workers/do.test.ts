@@ -1,5 +1,8 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { config } from "../../config/config.js";
+import { RecordsObject, type RecordsObjectEnv } from "../../src/store/do.js";
+import { API_KEYS_STORAGE_KEY } from "../../src/store/apiKeys.js";
 import { recordId } from "../../src/core/record.js";
 import { testRecord } from "../../fixtures/records.js";
 import type { PrSnapshot } from "../../src/core/exit.js";
@@ -61,6 +64,70 @@ describe("RecordsObject", () => {
 
     const state = await stub.readState();
     expect(Object.keys(state.records)).toEqual([recordId(record)]);
+  });
+
+  it("keeps api keys out of readState", async () => {
+    // readState feeds /health, /stats and every renderer; a key hash in there
+    // is one careless log line from leaking.
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-private"));
+    await stub.issueApiKey("u1", "hash-that-must-not-leak", T0);
+
+    expect(JSON.stringify(await stub.readState())).not.toContain("hash-that-must-not-leak");
+  });
+
+  it("persists api keys across stub calls", async () => {
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-persist"));
+    await stub.issueApiKey("u1", "h1", T0);
+
+    expect(await stub.useApiKey("h1", T0 + 1000)).toEqual({ kind: "ok", userId: "u1" });
+    await stub.revokeApiKey("h1");
+    expect(await stub.useApiKey("h1", T0 + 2000)).toEqual({ kind: "unknown" });
+  });
+
+  it("answers useApiKey on a deploy whose channel secrets are broken", async () => {
+    // A bad REVIEW_CHANNEL_IDS must not turn every keyed request (a scanner's
+    // unknown key included) into a 500: the rate limit doesn't depend on env.
+    // The pool's DO env is fixed by vitest.config.ts, so the object is built
+    // here on the real storage with a broken env instead.
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-broken-env"));
+    await runInDurableObject(stub, async (_instance: unknown, doState: DurableObjectState) => {
+      const broken = new RecordsObject(doState, { ...env, REVIEW_CHANNEL_IDS: "nope" } as unknown as RecordsObjectEnv);
+      expect(await broken.useApiKey("never-issued", T0)).toEqual({ kind: "unknown" });
+    });
+  });
+
+  it("throws an unknown api-keys version to the caller without resetting the object", async () => {
+    // After a rollback, any well-formed key reaches useApiKey. Throwing inside
+    // blockConcurrencyWhile would reset the object and drop in-flight work.
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-rollback"));
+    await stub.apply([], { now: T0, rerender: false });
+    await runInDurableObject(stub, async (_instance: unknown, doState: DurableObjectState) => {
+      await doState.storage.put(API_KEYS_STORAGE_KEY, { version: 2, byHash: {}, byUser: {} });
+      const object = new RecordsObject(doState, env as unknown as RecordsObjectEnv);
+      const bcw = vi.spyOn(doState, "blockConcurrencyWhile");
+      await expect(object.useApiKey("h1", T0)).rejects.toThrow(/version 2/);
+      await expect(object.issueApiKey("u1", "h1", T0)).rejects.toThrow(/version 2/);
+      await expect(object.revokeApiKey("h1")).rejects.toThrow(/version 2/);
+      // Every callback resolved: none threw inside blockConcurrencyWhile.
+      for (const result of bcw.mock.results) await expect(result.value).resolves.toBeDefined();
+      // The newer build's keys were left as they were.
+      expect(await doState.storage.get(API_KEYS_STORAGE_KEY)).toEqual({ version: 2, byHash: {}, byUser: {} });
+    });
+  });
+
+  it("does not write state for a rate-limited use", async () => {
+    // A 429 changes nothing; writing it anyway costs a row-write per refusal.
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-limited"));
+    await stub.issueApiKey("u1", "h1", T0);
+    for (let i = 0; i < config.apiRateLimit.perWindow; i++) await stub.useApiKey("h1", T0);
+    await runInDurableObject(stub, async (_instance: unknown, doState: DurableObjectState) => {
+      const before = await doState.storage.get(API_KEYS_STORAGE_KEY);
+      const put = vi.spyOn(doState.storage, "put");
+      const object = new RecordsObject(doState, env as unknown as RecordsObjectEnv);
+      expect(await object.useApiKey("h1", T0)).toMatchObject({ kind: "limited" });
+      expect(put).not.toHaveBeenCalled();
+      expect(await doState.storage.get(API_KEYS_STORAGE_KEY)).toEqual(before);
+    });
   });
 
   it("refuses a second overlapping beginTick", async () => {

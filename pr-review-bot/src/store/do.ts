@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
-import { loadConfig } from "../../config/config.js";
+import { config, loadConfig } from "../../config/config.js";
 import { DiscordRest, makeDigestPublisher } from "../discord/rest.js";
+import { API_KEYS_STORAGE_KEY, issueKey, migrateApiKeys, revokeKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
 import { applyCommands, emptyState } from "./apply.js";
 import { commitTick, digestHashWriteBack, renderAndPatch, tickWriteBack } from "./memory.js";
 import { migrateState, type StoredState } from "./schema.js";
@@ -191,5 +192,63 @@ export class RecordsObject extends DurableObject<RecordsObjectEnv> implements St
 
   async readState(): Promise<StoreState> {
     return this.load();
+  }
+
+  /** Keys are read and written under their own storage key, never `STATE_KEY`
+   *  (see `API_KEYS_STORAGE_KEY`), and always through `migrateApiKeys`. */
+  private async loadApiKeys(): Promise<ApiKeyState> {
+    return migrateApiKeys(await this.ctx.storage.get(API_KEYS_STORAGE_KEY));
+  }
+
+  private async saveApiKeys(keys: ApiKeyState): Promise<void> {
+    await this.ctx.storage.put(API_KEYS_STORAGE_KEY, keys);
+  }
+
+  /**
+   * Runs `fn` on the keys inside `blockConcurrencyWhile`, but rethrows its
+   * error outside it. A throw inside that callback resets the whole object, and
+   * `migrateApiKeys` throws on an unknown version (after a rollback), so without
+   * this any request with a well-formed key, a scanner's included, would reset
+   * the object and drop in-flight work.
+   */
+  private async withApiKeys<T>(fn: (keys: ApiKeyState) => Promise<T>): Promise<T> {
+    const outcome = await this.ctx.blockConcurrencyWhile(
+      async (): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> => {
+        try {
+          return { ok: true, value: await fn(await this.loadApiKeys()) };
+        } catch (error) {
+          return { ok: false, error };
+        }
+      },
+    );
+    if (!outcome.ok) throw outcome.error;
+    return outcome.value;
+  }
+
+  async issueApiKey(userId: string, hash: string, now: number): Promise<void> {
+    await this.withApiKeys(async (keys) => {
+      await this.saveApiKeys(issueKey(keys, userId, hash, now));
+    });
+  }
+
+  async useApiKey(hash: string, now: number): Promise<ApiKeyUse> {
+    // The static config, not `this.config`: the rate limit doesn't depend on
+    // env, and `loadConfig` would turn a bad channel secret into a 500 for
+    // every keyed request, a scanner's unknown key included, instead of 401.
+    const limit = config.apiRateLimit;
+    return this.withApiKeys(async (keys) => {
+      const used = useKey(keys, hash, now, limit);
+      // Only a counted use changes state. An unknown hash (anyone can send
+      // one) and a limited one leave it as it was: writing would cost a row
+      // write per refusal.
+      if (used.result.kind === "ok") await this.saveApiKeys(used.state);
+      return used.result;
+    });
+  }
+
+  async revokeApiKey(hash: string): Promise<void> {
+    await this.withApiKeys(async (keys) => {
+      await this.saveApiKeys(revokeKey(keys, hash));
+    });
   }
 }

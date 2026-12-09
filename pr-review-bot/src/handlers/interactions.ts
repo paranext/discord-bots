@@ -9,8 +9,11 @@ import { verifyDiscordRequest } from "../discord/verify.js";
 import type { CredentialProvider } from "../github/credentials.js";
 import type { Command, CommandResult, Store } from "../store/types.js";
 import { renderReviewList } from "./reviewList.js";
+import { handleReviewKey, notInServer } from "./reviewKey.js";
 import { reviewStatsResponse } from "./reviewStats.js";
-import { handleModalSubmit, handleRetryButton, openRequestModal, type RequestDeps } from "./reviewRequest.js";
+import { jsonResponse as json } from "./json.js";
+import type { RequestDeps } from "./requestReview.js";
+import { handleModalSubmit, handleRetryButton, openRequestModal } from "./reviewRequest.js";
 
 export interface InteractionDeps {
   store: Store;
@@ -29,6 +32,8 @@ export interface InteractionDeps {
   rest?: DiscordRest;
   credentials?: CredentialProvider;
   appId?: string;
+  /** The worker's own origin, for `/review-key`'s settings block. */
+  origin: string;
 }
 
 /**
@@ -66,22 +71,20 @@ function isAllowedChannel(config: Config, channelId: string | undefined): boolea
   return channelId !== undefined && config.allowedChannelIds.includes(channelId);
 }
 
-function notAllowedChannel(config: Config) {
+/** Names the command that was turned away, so `/review-key` does not answer
+ *  as though `/review-request` had been run. */
+function notAllowedChannel(config: Config, command: "review-request" | "review-key" = "review-request") {
   if (config.allowedChannelIds.length === 0) {
-    return ephemeral("`/review-request` is not available in any channel right now.");
+    return ephemeral(`\`/${command}\` is not available in any channel right now.`);
   }
   const names = config.allowedChannelIds.map((id) => `<#${id}>`).join(", ");
-  return ephemeral(`\`/review-request\` only works in ${names}.`);
+  return ephemeral(`\`/${command}\` only works in ${names}.`);
 }
 
 function actor(interaction: Interaction): { id: string; name: string } | null {
   const user = interaction.member?.user ?? interaction.user;
   if (user === undefined) return null;
   return { id: user.id, name: user.global_name ?? user.username };
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
 export async function handleInteraction(request: Request, entry: InteractionEntryDeps): Promise<Response> {
@@ -131,6 +134,13 @@ export async function handleInteraction(request: Request, entry: InteractionEntr
       const request = requestDeps(deps);
       if (request === null) return json(ephemeral("That command is not enabled yet."));
       return json(openRequestModal(request.config));
+    }
+    if (interaction.data?.name === "review-key") {
+      if (interaction.member === undefined) return json(notInServer());
+      if (!isAllowedChannel(deps.config, interaction.channel_id)) {
+        return json(notAllowedChannel(deps.config, "review-key"));
+      }
+      return json(await handleReviewKey(interaction.member.user, deps));
     }
     return json(ephemeral("That command is not enabled yet."));
   }

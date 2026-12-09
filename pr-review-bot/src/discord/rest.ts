@@ -134,6 +134,18 @@ export class DiscordRest {
   }
 
   /**
+   * One member of a guild. Needs no privileged intent (only List Guild Members
+   * does), so the bot can ask this without any Developer Portal change.
+   *
+   * A member who has left is a 404 with Discord error code 10007 in the body.
+   * The raw body is returned unparsed on any non-2xx so the caller decides what
+   * counts as "left" versus a failure to fail closed on.
+   */
+  getGuildMember(guildId: string, userId: string): Promise<RestResult<{ user: DiscordUser }>> {
+    return this.call<{ user: DiscordUser }>("GET", `/guilds/${guildId}/members/${userId}`);
+  }
+
+  /**
    * The 2026 pins route. `GET /channels/{id}/pins` is deprecated and returns a
    * different shape, so using it would silently report the digest as unpinned
    * forever.

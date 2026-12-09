@@ -1,9 +1,6 @@
 import type { Config } from "../../config/config.js";
-import type { PrRecord, RequestFields } from "../core/record.js";
 import { renderRejection, RETRY_PREFIX } from "../core/render/rejection.js";
-import { renderRequestMessage } from "../core/render/request.js";
-import { NOTE_MAX_LENGTH, parseSubmission, type SubmitRejection, type SubmittedValues } from "../core/submit.js";
-import { prSlug, type ParsedPr } from "../core/urls.js";
+import { collectValues, type SubmitRejection, type SubmittedValues } from "../core/submit.js";
 import {
   CallbackType,
   EPHEMERAL_FLAG,
@@ -11,21 +8,8 @@ import {
   SUPPRESS_EMBEDS_FLAG,
   type InteractionResponse,
 } from "../discord/components.js";
-import type { DiscordRest } from "../discord/rest.js";
-import type { CredentialProvider } from "../github/credentials.js";
-import { fetchSnapshots } from "../github/query.js";
-import type { Store } from "../store/types.js";
 import { buildRequestModal } from "./modal.js";
-
-export interface RequestDeps {
-  store: Store;
-  config: Config;
-  rest: DiscordRest;
-  credentials: CredentialProvider;
-  appId: string;
-  now: () => number;
-  waitUntil: (work: Promise<unknown>) => void;
-}
+import { requestReview, type RequestDeps, type RequestOutcome } from "./requestReview.js";
 
 interface SubmitInteraction {
   id?: string;
@@ -138,7 +122,7 @@ async function reject(
 
   // The button is offered only where the stash was actually WRITTEN, which is
   // why the key it renders with is assigned inside the same guard rather than
-  // tested twice. `submit()` rejects an offline-invalid submission BEFORE it
+  // tested twice. `requestReview` rejects an offline-invalid submission BEFORE it
   // throws on a missing actor, so an interaction carrying neither `member` nor
   // `user` reaches here: it used to render a live-looking "Fix and retry" backed
   // by nothing, whose only outcome was "that form has expired" for a form that
@@ -219,107 +203,43 @@ export async function finishSubmit(interaction: SubmitInteraction, deps: Request
 }
 
 /**
- * The submit path proper, run in the background after the deferral.
- *
- * Order matters and is load-bearing: offline validation first (no network at
- * all on a bad link), then GitHub, then the record, then the channel post. The
- * record is written BEFORE the post because the stored record is what
- * `renderRequestMessage` renders and the record is where the posted message's id
- * has to go — a cycle that the `setRequestMessageId` command breaks. If the post
- * fails the record survives and the digest still shows it.
+ * The modal's adapter onto `requestReview`, run in the background after the
+ * deferral: it flattens the modal, names the actor, and turns the outcome into
+ * the ephemeral reply. A rejection goes through `reject()`, which owns the retry
+ * stash; `requestReview` never touches it.
  */
 async function submit(interaction: SubmitInteraction, deps: RequestDeps): Promise<void> {
-  const now = deps.now();
-  const who = actorOf(interaction);
-  const parse = parseSubmission(interaction.data?.components, deps.config);
-
-  if (!parse.ok) {
-    await reject(interaction, parse.rejection, parse.values, deps);
-    return;
-  }
-  if (who === null) {
-    // Discord sends `member` in a guild and `user` in a DM, so this is
-    // unreachable in practice — but a silent `return` would leave the deferral
-    // hanging exactly as a thrown `fetch` does. Throwing routes it into
-    // `finishSubmit`'s safety net, which at least says something true.
-    throw new Error("modal submission carried neither member nor user");
-  }
-
-  const pr: ParsedPr = parse.pr;
-  const slug = prSlug(pr);
-  const outcome = await fetchSnapshots(deps.credentials, [slug], now);
-  const snapshot = outcome.snapshots.get(slug);
-
-  if (snapshot === undefined) {
-    // A credential that failed wholesale is a different problem with a different
-    // fix, and it is the ONE case GitHub's NOT_FOUND does not swallow.
-    const reason: SubmitRejection =
-      outcome.failedGroups.length > 0 ? { reason: "credential", slug } : { reason: "not-found", slug };
-    await reject(interaction, reason, parse.values, deps);
-    return;
-  }
-  if (snapshot.merged) {
-    await reject(interaction, { reason: "merged" }, parse.values, deps);
-    return;
-  }
-  if (snapshot.state === "CLOSED") {
-    await reject(interaction, { reason: "closed" }, parse.values, deps);
-    return;
-  }
-
-  // The modal's own `max_length` bounds a well-behaved client, but the modal is
-  // client-side and this is the trust boundary: a stale interaction re-opened
-  // across a config or code deploy could still carry a longer note. Clamped
-  // here, before it ever reaches the record, so neither the retry stash's
-  // 2 MB Durable Object value nor the digest's per-row render budget can be
-  // blown by one long entry.
-  const trimmedNote = parse.values.note.trim();
-  const fields: RequestFields = {
-    urgency: parse.values.urgency as RequestFields["urgency"],
-    note: trimmedNote === "" ? null : trimmedNote.slice(0, NOTE_MAX_LENGTH),
-    requesterId: who.id,
-    requesterName: who.name,
-    channelId: interaction.channel_id ?? deps.config.digestChannelId,
-    messageId: null,
-  };
-
-  const applied = await deps.store.apply(
-    [{
-      kind: "upsertRequest",
-      pr,
-      at: now,
-      fields,
-      title: snapshot.title,
-      prAuthorLogin: snapshot.authorLogin,
-      isDraft: snapshot.isDraft,
-    }],
-    { now, rerender: deps.config.immediateDigestRewrite },
+  const outcome = await requestReview(
+    {
+      raw: collectValues(interaction.data?.components),
+      requester: actorOf(interaction),
+      channelId: interaction.channel_id ?? deps.config.digestChannelId,
+    },
+    deps,
   );
 
-  const created = applied.results[0]?.kind === "created";
-  const state = await deps.store.readState();
-  const record: PrRecord | undefined = state.records[slug];
-
-  let postedNote = "";
-  if (record !== undefined) {
-    const post = await deps.rest.postContent(fields.channelId, renderRequestMessage(record, deps.config));
-    if (post.ok) {
-      await deps.store.apply([{ kind: "setRequestMessageId", id: slug, messageId: post.value.id }], {
-        now,
-        rerender: false,
-      });
-    } else {
-      // The record is already stored, so the row is on the list either way. Say
-      // what failed rather than implying nothing happened.
-      postedNote = ` I could not post the request message in the channel (Discord said ${post.status}), so nobody was pinged — but the PR is tracked.`;
-    }
+  if (outcome.kind === "rejected") {
+    await reject(interaction, outcome.rejection, outcome.values, deps);
+    return;
   }
 
   await editReply(deps, interaction, "confirm the request", {
     content:
-      (created
-        ? `**${record?.title ?? slug}** is on the list.`
-        : `Updated your existing request for **${record?.title ?? slug}** — it is back on the list.`) +
-      postedNote,
+      (outcome.kind === "created"
+        ? `**${outcome.title}** is on the list.`
+        : `Updated your existing request for **${outcome.title}** — it is back on the list.`) +
+      postedNote(outcome),
   });
+}
+
+/**
+ * What to add when the channel message did not go out. The record is already
+ * stored, so say what failed rather than implying nothing happened.
+ */
+function postedNote(outcome: Extract<RequestOutcome, { posted: boolean }>): string {
+  if (outcome.posted) return "";
+  if (outcome.postFailedStatus !== null) {
+    return ` I could not post the request message in the channel (Discord said ${outcome.postFailedStatus}), so nobody was pinged — but the PR is tracked.`;
+  }
+  return " I did not post the request message in the channel, so nobody was pinged. Check `/review-list` to see whether the PR is tracked.";
 }

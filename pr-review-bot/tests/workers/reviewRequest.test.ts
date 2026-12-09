@@ -10,8 +10,8 @@ import {
   handleModalSubmit,
   handleRetryButton,
   openRequestModal,
-  type RequestDeps,
 } from "../../src/handlers/reviewRequest.js";
+import type { RequestDeps } from "../../src/handlers/requestReview.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import type { Command, DigestPayload, DigestPublisher, Store } from "../../src/store/types.js";
 
@@ -127,6 +127,9 @@ function recordingStore(inner: Store): { store: Store; applied: Command[][] } {
         return inner.apply(commands, opts);
       },
       readState: () => inner.readState(),
+      issueApiKey: (userId, hash, now) => inner.issueApiKey(userId, hash, now),
+      useApiKey: (hash, now) => inner.useApiKey(hash, now),
+      revokeApiKey: (hash) => inner.revokeApiKey(hash),
     },
     applied,
   };
@@ -234,6 +237,9 @@ describe("finishSubmit", () => {
         return store.apply(commands, opts);
       },
       readState: () => store.readState(),
+      issueApiKey: (userId, hash, now) => store.issueApiKey(userId, hash, now),
+      useApiKey: (hash, now) => store.useApiKey(hash, now),
+      revokeApiKey: (hash) => store.revokeApiKey(hash),
     };
 
     await finishSubmit(submission({ url: "https://github.com/paranext/paranext-core/issues/1" }), deps(failing));
