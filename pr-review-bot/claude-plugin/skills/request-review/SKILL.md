@@ -58,12 +58,13 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
 5. **Send it** with exactly this command shape, using the Bash tool with the summary line from step 4 as the call's description:
 
    ```bash
-   curl -sS -H "Authorization: Bearer $PR_REVIEW_BOT_KEY" -H "Content-Type: application/json" --data-binary @- -w '\nHTTP %{http_code}\n' "$PR_REVIEW_BOT_URL/review-request" <<'PRB_BODY'
+   curl -sS -H "Authorization: Bearer $PR_REVIEW_BOT_KEY" -H "Content-Type: application/json" --data-binary @- -w '\nHTTP %{http_code}\n' "${PR_REVIEW_BOT_URL%/}/review-request" <<'PRB_BODY'
    {"url": "https://github.com/owner/repo/pull/123", "urgency": "soon", "note": "What changed and where to start reading"}
    PRB_BODY
    ```
 
    - Run this command directly in the Bash tool; never put it in a script file or a curl config file. The approval hook reads the command text, so indirection would hide the send from the permission prompt.
+   - `${PR_REVIEW_BOT_URL%/}` drops a trailing slash from the URL, so a pasted `https://…/` still reaches `/review-request`.
    - `-w '\nHTTP %{http_code}\n'` prints the status code on the last line, after the JSON body. Step 7 depends on it.
    - The heredoc delimiter is quoted (`<<'PRB_BODY'`), so the shell expands nothing in the body: quotes, `$` and backslashes in the note reach the bot as written. You only have to write valid JSON: escape `"` as `\"` and `\` as `\\`, and write any newline as `\n`.
    - Keep the body inline, not in a temp file, so the permission prompt shows exactly what will be sent.
@@ -82,13 +83,14 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
    | 400 | `{"result":"error","message"}` | The request body was malformed (bad JSON or a missing field). That's a mistake in the command, not the PR: fix the JSON and ask before sending again. |
    | 401 | `{"result":"error","message"}` | The key is missing or not recognised. Run `/review-key` in Discord for a new one and update `~/.claude/settings.json`. |
    | 403 | `{"result":"error","message"}` | The bot no longer finds the developer in the Discord server, so it removed the key. Once back in the server, run `/review-key` for a new one. |
+   | 404 | Plain text `not found` (not JSON) | `PR_REVIEW_BOT_URL` doesn't point at the bot. Check the URL in `~/.claude/settings.json` without printing the file: it should be the bot's base URL, e.g. `https://….workers.dev`. Nothing was posted. |
    | 405 | `{"result":"error","message"}` | The request wasn't a POST: a mistake in the command. |
    | 422 | `{"result":"rejected","reason","message"}` | Relay `message` as the bot's reason (for example the PR is merged or closed, or Blocking needs a note). |
    | 429 | `{"result":"error","message"}` | The key's hourly limit is reached. Relay `message`, which says how many minutes to wait. Don't schedule a retry. |
    | 500 | `{"result":"error","message"}` | Relay `message` verbatim. The request **may already be tracked**: don't send again; check `/review-list` in Discord first. |
-   | 503 | `{"result":"error","message"}`, or `{"result":"rejected","reason":"credential","message"}` | Relay `message` verbatim. The bot couldn't confirm the developer's server membership, or (with `reason: "credential"`) its GitHub credential is failing. **Nothing was posted**; it's safe to try again later. |
+   | 503 | `{"result":"error","message"}`, or `{"result":"rejected","reason":"credential","message"}` | Relay `message` verbatim. The bot couldn't confirm the developer's server membership, its GitHub credential is failing (`reason: "credential"`), or it hit an error before recording anything. **Nothing was posted**; it's safe to try again later, but each try counts toward the hourly limit, so don't retry in a loop. |
 
-   When `posted` is `false` on a 201 or 200, say the PR is tracked but the channel post failed, so reviewers may not have been pinged.
+   When `posted` is `false` on a 201 or 200, say the channel message wasn't posted, so reviewers weren't pinged, and suggest checking `/review-list` in Discord to confirm the PR is tracked.
 
    If `curl` itself fails (a timeout or a connection error), say so and stop: it may still have been posted (step 6).
 

@@ -90,8 +90,10 @@ a server guarantee.
 
 **Windows.** Needs Git Bash. Claude Code only offers the Bash tool where Git
 Bash is installed, the `curl` runs through it, and the approval hook is a shell
-script run via `bash`. The hook matches `Bash|PowerShell` so a send through
-PowerShell is prompted too, but the skill always uses the Bash tool.
+script run via `bash`. The hook also matches `Bash|PowerShell`, but it can
+only force the prompt where `bash` is on PATH: without Git Bash it fails
+without blocking, and a send through PowerShell then follows your normal
+permission rules. The skill always uses the Bash tool.
 
 **Not supported: Claude Code cloud sessions.** They do not read
 `~/.claude/settings.json`, so the key and URL never arrive.

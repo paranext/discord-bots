@@ -252,15 +252,15 @@ this route; look in Workers Logs.
 
 | Status | Meaning | What to do |
 |---|---|---|
-| 201 / 200 | Created / updated an existing row. `posted: false` means the record exists but the channel post failed. | Nothing, unless `posted: false` repeats: then check the bot's Discord permissions in the review channel. |
+| 201 / 200 | Created / updated an existing row. `posted: false` means no channel message was posted: usually the post failed and the record exists, or, rarely, the record changed before it could be posted. | Nothing, unless `posted: false` repeats: then check the bot's Discord permissions in the review channel. |
 | 400 | Body was not JSON with string `url` and `urgency` (and an optional string `note`). | A client bug. |
 | 401 | No key, a malformed one, or one the bot doesn't hold (replaced by a newer `/review-key`, or revoked). | The person runs `/review-key` again. |
 | 403 | Discord says the key's owner is not in the server (error 10007). The key was deleted. | Expected when someone leaves. |
 | 405 | Not a POST. | A client bug. |
 | 422 | The request was refused for its own sake (merged, closed, not found, Blocking without a note, and so on). Same checks as the modal. | Nothing; the message says what to fix. |
 | 429 | The key made 20 requests in its fixed hour. `Retry-After` and the message say when. Every authenticated request counts, including rejected ones. | A runaway client loop if it repeats. |
-| 500 | An unexpected throw, after which the record may have been written. The body says so. | Find the log line in Workers Logs: `apiRequestError` for a throw while handling the request, or `configError` (naming the bad binding) when the channel config failed to load; a config failure is not also logged as `apiRequestError`. The PR may already be tracked, so don't request it again blind. |
-| 503 | Either the bot could not confirm membership (see below), or a rejection with `reason: "credential"`: the bot's own GitHub credential is failing. | See below. |
+| 500 | An unexpected throw while recording the request, after which the record may have been written. The body says so. | Find the `apiRequestError` line in Workers Logs. The PR may already be tracked, so don't request it again blind. |
+| 503 | The bot could not confirm membership (see below); a rejection with `reason: "credential"` (the bot's own GitHub credential is failing); or a throw before anything was recorded, whose body says "Nothing was posted". Every 503 still counts toward the key's hourly limit. | For the last kind, find the log line in Workers Logs: `configError` (naming the bad binding) when the channel config failed to load, otherwise `apiRequestError`; a config failure is not also logged as `apiRequestError`. Otherwise see below. |
 
 **A burst of 503s** across different people means the bot cannot ask Discord
 whether they are members. Membership fails closed: any answer other than
@@ -269,7 +269,9 @@ whether they are members. Membership fails closed: any answer other than
 10004), that the bot is still in the server, and Discord's status page. A
 `reason: "credential"` 503 is the GitHub credential: treat it like the
 *Rotating credentials* section. Nothing was posted in either case, so people
-can simply try again once it is fixed, and no one loses a key.
+can simply try again once it is fixed, and no one loses a key. Each 503 still
+counts toward the key's hourly limit: the count comes before the membership
+call on purpose, so a leaked key cannot drive unlimited Discord lookups.
 
 **A burst of 403s** means people left the server (a purge, or an
 offboarding). Each key is deleted as its owner is refused. Only a Discord
