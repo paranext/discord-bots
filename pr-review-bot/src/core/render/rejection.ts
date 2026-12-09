@@ -79,13 +79,13 @@ export function apiRejectionMessage(rejection: SubmitRejection, config: Config):
       return `Unknown urgency. Use one of: ${config.urgencies.map((u) => u.key).join(", ")}.`;
     case "note-required":
       // Bare label, not urgencyText: an emoji is noise in a plain-text API message.
-      return `${noteRequiredLevel(config)?.label ?? "Blocking"} needs a note saying what is blocked.`;
+      return `${noteRequiredLevel(config)?.label ?? "Blocking"} needs a note saying what is blocked. Add a note field and send again.`;
     case "merged":
       return "That PR is already merged, so there is nothing to review.";
     case "closed":
       return "That PR is closed, so there is nothing to review.";
     case "not-found":
-      return `The bot could not read ${rejection.slug}: the PR does not exist or the bot cannot see it.`;
+      return `The bot could not read ${rejection.slug}: the PR does not exist or the bot cannot see it. Check the PR number; if it is right, the repo is private to the bot.`;
     case "credential":
       return `The bot's GitHub credential is failing, so it could not check ${rejection.slug}. Nothing was recorded; this needs the bot's maintainer.`;
     default: {

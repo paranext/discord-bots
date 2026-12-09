@@ -11,7 +11,9 @@ import type { Command, CommandResult, Store } from "../store/types.js";
 import { renderReviewList } from "./reviewList.js";
 import { handleReviewKey, notInServer } from "./reviewKey.js";
 import { reviewStatsResponse } from "./reviewStats.js";
-import { handleModalSubmit, handleRetryButton, openRequestModal, type RequestDeps } from "./reviewRequest.js";
+import { jsonResponse as json } from "./json.js";
+import type { RequestDeps } from "./requestReview.js";
+import { handleModalSubmit, handleRetryButton, openRequestModal } from "./reviewRequest.js";
 
 export interface InteractionDeps {
   store: Store;
@@ -85,10 +87,6 @@ function actor(interaction: Interaction): { id: string; name: string } | null {
   return { id: user.id, name: user.global_name ?? user.username };
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
 export async function handleInteraction(request: Request, entry: InteractionEntryDeps): Promise<Response> {
   const raw = await request.text();
   const verify = entry.verify ?? verifyDiscordRequest;
@@ -142,7 +140,7 @@ export async function handleInteraction(request: Request, entry: InteractionEntr
       if (!isAllowedChannel(deps.config, interaction.channel_id)) {
         return json(notAllowedChannel(deps.config, "review-key"));
       }
-      return json(await handleReviewKey(interaction, deps));
+      return json(await handleReviewKey(interaction.member.user, deps));
     }
     return json(ephemeral("That command is not enabled yet."));
   }

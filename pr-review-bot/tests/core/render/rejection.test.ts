@@ -163,12 +163,12 @@ describe("apiRejectionMessage", () => {
       `The link is longer than ${URL_MAX_LENGTH} characters. Send a plain link like https://github.com/owner/repo/pull/123.`,
     ],
     [{ reason: "invalid-urgency" }, `Unknown urgency. Use one of: ${KEYS}.`],
-    [{ reason: "note-required" }, "Blocking needs a note saying what is blocked."],
+    [{ reason: "note-required" }, "Blocking needs a note saying what is blocked. Add a note field and send again."],
     [{ reason: "merged" }, "That PR is already merged, so there is nothing to review."],
     [{ reason: "closed" }, "That PR is closed, so there is nothing to review."],
     [
       { reason: "not-found", slug: "o/r/1" },
-      "The bot could not read o/r/1: the PR does not exist or the bot cannot see it.",
+      "The bot could not read o/r/1: the PR does not exist or the bot cannot see it. Check the PR number; if it is right, the repo is private to the bot.",
     ],
     [
       { reason: "credential", slug: "o/r/1" },
@@ -192,7 +192,7 @@ describe("apiRejectionMessage", () => {
   it("falls back to Blocking when no level requires a note", () => {
     const noNote = { ...config, urgencies: config.urgencies.map((u) => ({ ...u, requiresNote: false })) };
     expect(apiRejectionMessage({ reason: "note-required" }, noNote)).toBe(
-      "Blocking needs a note saying what is blocked.",
+      "Blocking needs a note saying what is blocked. Add a note field and send again.",
     );
   });
 });

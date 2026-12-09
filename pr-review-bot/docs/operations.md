@@ -257,8 +257,9 @@ this route; look in Workers Logs.
 | 401 | No key, a malformed one, or one the bot doesn't hold (replaced by a newer `/review-key`, or revoked). | The person runs `/review-key` again. |
 | 403 | Discord says the key's owner is not in the server (error 10007). The key was deleted. | Expected when someone leaves. |
 | 405 | Not a POST. | A client bug. |
+| 413 | The body was over 16 KB (`MAX_BODY_BYTES`), by its `Content-Length` or once read. It is turned away before parsing. | A client bug. |
 | 422 | The request was refused for its own sake (merged, closed, not found, Blocking without a note, and so on). Same checks as the modal. | Nothing; the message says what to fix. |
-| 429 | The key made 20 requests in its fixed hour. `Retry-After` and the message say when. Every authenticated request counts, including rejected ones. | A runaway client loop if it repeats. |
+| 429 | The person made 20 requests in their fixed hour. A key re-issued by `/review-key` inherits the old key's window. `Retry-After` and the message say when. Every authenticated request counts, including rejected ones. | A runaway client loop if it repeats. |
 | 500 | An unexpected throw while recording the request, after which the record may have been written. The body says so. | Find the `apiRequestError` line in Workers Logs. The PR may already be tracked, so don't request it again blind. |
 | 503 | The bot could not confirm membership (see below); a rejection with `reason: "credential"` (the bot's own GitHub credential is failing); or a throw before anything was recorded, whose body says "Nothing was posted". Every 503 still counts toward the key's hourly limit. | For the last kind, find the log line in Workers Logs: `configError` (naming the bad binding) when the channel config failed to load, otherwise `apiRequestError`; a config failure is not also logged as `apiRequestError`. Otherwise see below. |
 

@@ -16,6 +16,16 @@ describe("api key storage", () => {
     expect(useKey(s, "new", T0 + 2 * MINUTE, LIMIT).result).toEqual({ kind: "ok", userId: "u1" });
   });
 
+  it("a re-issued key inherits the old key's window, so the limit is per person", () => {
+    let s = issueKey(emptyApiKeys(), "u1", "old", T0);
+    for (let i = 0; i < 20; i += 1) s = useKey(s, "old", T0 + i * 1000, LIMIT).state;
+
+    s = issueKey(s, "u1", "new", T0 + MINUTE);
+
+    expect(useKey(s, "new", T0 + 2 * MINUTE, LIMIT).result).toEqual({ kind: "limited", retryAfterMs: 58 * MINUTE });
+    expect(useKey(s, "new", T0 + HOUR, LIMIT).result).toEqual({ kind: "ok", userId: "u1" });
+  });
+
   it("counts 20 in a window and limits the 21st", () => {
     let s = issueKey(emptyApiKeys(), "u1", "h", T0);
     const start = T0;

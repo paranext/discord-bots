@@ -44,12 +44,23 @@ export function migrateApiKeys(stored: unknown): ApiKeyState {
   throw new Error(`Stored api keys are at version ${String(version)}, which this build does not understand.`);
 }
 
-export function issueKey(s: ApiKeyState, userId: string, hash: string, now: number): ApiKeyState {
-  const byHash = { ...s.byHash };
-  const previous = s.byUser[userId];
-  if (previous !== undefined) delete byHash[previous];
-  byHash[hash] = { userId, issuedAt: now, windowStart: now, windowCount: 0 };
-  return { ...s, byHash, byUser: { ...s.byUser, [userId]: hash } };
+/**
+ * The new key inherits the old one's rate-limit window, so the limit is per
+ * person: running `/review-key` again must not hand a runaway client a fresh
+ * allowance.
+ */
+export function issueKey(state: ApiKeyState, userId: string, hash: string, now: number): ApiKeyState {
+  const byHash = { ...state.byHash };
+  const previousHash = state.byUser[userId];
+  const previous = previousHash === undefined ? undefined : byHash[previousHash];
+  if (previousHash !== undefined) delete byHash[previousHash];
+  byHash[hash] = {
+    userId,
+    issuedAt: now,
+    windowStart: previous?.windowStart ?? now,
+    windowCount: previous?.windowCount ?? 0,
+  };
+  return { ...state, byHash, byUser: { ...state.byUser, [userId]: hash } };
 }
 
 /**
@@ -59,33 +70,33 @@ export function issueKey(s: ApiKeyState, userId: string, hash: string, now: numb
  * not change when the caller may retry.
  */
 export function useKey(
-  s: ApiKeyState,
+  state: ApiKeyState,
   hash: string,
   now: number,
   limit: Config["apiRateLimit"],
 ): { state: ApiKeyState; result: ApiKeyUse } {
-  const entry = s.byHash[hash];
-  if (entry === undefined) return { state: s, result: { kind: "unknown" } };
+  const entry = state.byHash[hash];
+  if (entry === undefined) return { state, result: { kind: "unknown" } };
 
   const windowOpen = now - entry.windowStart < limit.windowMs;
   if (windowOpen && entry.windowCount >= limit.perWindow) {
-    return { state: s, result: { kind: "limited", retryAfterMs: entry.windowStart + limit.windowMs - now } };
+    return { state, result: { kind: "limited", retryAfterMs: entry.windowStart + limit.windowMs - now } };
   }
 
   const next: ApiKeyEntry = windowOpen
     ? { ...entry, windowCount: entry.windowCount + 1 }
     : { ...entry, windowStart: now, windowCount: 1 };
-  return { state: { ...s, byHash: { ...s.byHash, [hash]: next } }, result: { kind: "ok", userId: entry.userId } };
+  return { state: { ...state, byHash: { ...state.byHash, [hash]: next } }, result: { kind: "ok", userId: entry.userId } };
 }
 
-export function revokeKey(s: ApiKeyState, hash: string): ApiKeyState {
-  const entry = s.byHash[hash];
-  if (entry === undefined) return s;
-  const byHash = { ...s.byHash };
+export function revokeKey(state: ApiKeyState, hash: string): ApiKeyState {
+  const entry = state.byHash[hash];
+  if (entry === undefined) return state;
+  const byHash = { ...state.byHash };
   delete byHash[hash];
-  const byUser = { ...s.byUser };
+  const byUser = { ...state.byUser };
   // Only drop the user's pointer if it still points here; it always should,
   // but a stale pointer must never take a newer key down with it.
   if (byUser[entry.userId] === hash) delete byUser[entry.userId];
-  return { ...s, byHash, byUser };
+  return { ...state, byHash, byUser };
 }

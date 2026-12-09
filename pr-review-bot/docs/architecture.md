@@ -227,7 +227,9 @@ not grow with the list.
 ## Data flow: a link becomes a digest row
 
 1. Someone runs `/review-request` in the review channel
-   (`src/handlers/reviewRequest.ts`). Any owner and repo is accepted; there is
+   (`src/handlers/reviewRequest.ts`), or Claude Code sends `POST /review-request`
+   (`src/handlers/apiRequest.ts`). Both hand the fields to `requestReview`
+   (`src/handlers/requestReview.ts`). Any owner and repo is accepted; there is
    no repo list. The submit parses the PR link (`parsePrUrl`,
    `src/core/urls.ts`), checks the form fields, and looks the PR up on GitHub
    with the credential `routeOwner` picks. A PR that is not found (a typo, or a

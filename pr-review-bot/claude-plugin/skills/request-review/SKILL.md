@@ -85,10 +85,11 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
    | 403 | `{"result":"error","message"}` | The bot no longer finds the developer in the Discord server, so it removed the key. Once back in the server, run `/review-key` for a new one. |
    | 404 | Plain text `not found` (not JSON) | `PR_REVIEW_BOT_URL` doesn't point at the bot. Check the URL in `~/.claude/settings.json` without printing the file: it should be the bot's base URL, e.g. `https://….workers.dev`. Nothing was posted. |
    | 405 | `{"result":"error","message"}` | The request wasn't a POST: a mistake in the command. |
+   | 413 | `{"result":"error","message"}` | The body was too large. That's a mistake in the command: send only `url`, `urgency` and `note`, and ask before sending again. Nothing was posted. |
    | 422 | `{"result":"rejected","reason","message"}` | Relay `message` as the bot's reason (for example the PR is merged or closed, or Blocking needs a note). |
-   | 429 | `{"result":"error","message"}` | The key's hourly limit is reached. Relay `message`, which says how many minutes to wait. Don't schedule a retry. |
+   | 429 | `{"result":"error","message"}` | The developer's hourly limit is reached (running `/review-key` again doesn't reset it). Relay `message`, which says how many minutes to wait. Don't schedule a retry. |
    | 500 | `{"result":"error","message"}` | Relay `message` verbatim. The request **may already be tracked**: don't send again; check `/review-list` in Discord first. |
-   | 503 | `{"result":"error","message"}`, or `{"result":"rejected","reason":"credential","message"}` | Relay `message` verbatim. The bot couldn't confirm the developer's server membership, its GitHub credential is failing (`reason: "credential"`), or it hit an error before recording anything. **Nothing was posted**; it's safe to try again later, but each try counts toward the hourly limit, so don't retry in a loop. |
+   | 503 | `{"result":"error","message"}`, or `{"result":"rejected","reason":"credential","message"}` | Relay `message` verbatim. The bot couldn't confirm the developer's server membership, its GitHub credential is failing (`reason: "credential"`), or it hit an error before recording anything. **Nothing was posted.** For `reason: "credential"`, tell the developer it needs the bot's maintainer and that retrying won't help until the credential is fixed. Otherwise it's safe to try again later, but each try counts toward the hourly limit, so don't retry in a loop. |
 
    When `posted` is `false` on a 201 or 200, say the channel message wasn't posted, so reviewers weren't pinged, and suggest checking `/review-list` in Discord to confirm the PR is tracked.
 

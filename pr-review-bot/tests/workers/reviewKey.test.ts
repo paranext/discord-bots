@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { config } from "../../config/config.js";
 import { hashApiKey } from "../../src/core/apiKey.js";
 import { EPHEMERAL_FLAG, type InteractionResponse } from "../../src/discord/components.js";
-import { handleReviewKey } from "../../src/handlers/reviewKey.js";
+import { handleReviewKey, README_SETUP_URL } from "../../src/handlers/reviewKey.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import type { DigestPublisher } from "../../src/store/types.js";
 
 const NOW = 1_756_000_000_000;
 const ORIGIN = "https://bot.example";
-const CALLER = { member: { user: { id: "u-1", global_name: "Jolie", username: "jolie" } } };
+const CALLER = { id: "u-1", global_name: "Jolie", username: "jolie" };
 
 /** Key issuance never touches the digest, so every publisher call is a no-op. */
 const publisher: DigestPublisher = {
@@ -49,12 +49,12 @@ describe("handleReviewKey", () => {
     expect(content(response)).toBe(
       "Here is your key for requesting reviews from Claude Code. It is shown once, so store it like a password. Running `/review-key` again replaces it.\n" +
         "\n" +
-        "Add these two lines to the `env` block of `~/.claude/settings.json` yourself. Don't paste the key into a Claude conversation.\n" +
+        "Add these two lines to the `env` block of `~/.claude/settings.json` yourself, then restart Claude Code. Don't paste the key into a Claude conversation.\n" +
         "```json\n" +
         `"PR_REVIEW_BOT_URL": "${ORIGIN}",\n` +
         `"PR_REVIEW_BOT_KEY": "${key}"\n` +
         "```\n" +
-        "Then install the plugin: see \"From Claude Code\" in the bot's README.",
+        `If you have not installed the plugin yet, see "From Claude Code" in the bot's README: ${README_SETUP_URL}`,
     );
     expect((response.data?.flags ?? 0) & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
   });

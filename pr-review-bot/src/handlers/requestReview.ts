@@ -9,9 +9,9 @@ import { fetchSnapshots } from "../github/query.js";
 import type { Store } from "../store/types.js";
 
 /**
- * Everything the review-request handlers need. Declared here rather than in
- * `reviewRequest.ts` (which re-exports it) so the core can name its slice of it
- * without the two modules importing each other.
+ * Everything the review-request handlers need. Declared here, beside the
+ * shared submit path, so it can name its slice of it without this module and
+ * `reviewRequest.ts` importing each other.
  */
 export interface RequestDeps {
   store: Store;
@@ -23,9 +23,10 @@ export interface RequestDeps {
   waitUntil: (work: Promise<unknown>) => void;
 }
 
-/** What the core needs: no interaction token, app id or `waitUntil`, because it
- *  never answers Discord itself — its caller turns the outcome into a reply. */
-export type RequestCoreDeps = Pick<RequestDeps, "store" | "config" | "rest" | "credentials" | "now">;
+/** What `requestReview` needs: no interaction token, app id or `waitUntil`,
+ *  because it never answers Discord itself — its caller turns the outcome into
+ *  a reply. */
+export type RequestReviewDeps = Pick<RequestDeps, "store" | "config" | "rest" | "credentials" | "now">;
 
 export interface Requester {
   id: string;
@@ -60,7 +61,7 @@ export type RequestOutcome =
  */
 export async function requestReview(
   input: { raw: Record<string, string>; requester: Requester | null; channelId: string },
-  deps: RequestCoreDeps,
+  deps: RequestReviewDeps,
 ): Promise<RequestOutcome> {
   const now = deps.now();
   const who = input.requester;

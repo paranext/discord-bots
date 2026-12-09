@@ -30,6 +30,17 @@ describe("confirm-review-request hook", () => {
     expect(output.hookSpecificOutput.permissionDecision).toBe("ask");
   });
 
+  it("forces the prompt for a PowerShell command that uses the key", () => {
+    const result = runHook({
+      tool_name: "PowerShell",
+      tool_input: { command: 'Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:PR_REVIEW_BOT_KEY" } ...' },
+    });
+
+    expect(result.status).toBe(0);
+    const output = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string } };
+    expect(output.hookSpecificOutput.permissionDecision).toBe("ask");
+  });
+
   it("stays silent for any other command, leaving the normal permission flow alone", () => {
     const result = runHook({ tool_name: "Bash", tool_input: { command: "ls" } });
 

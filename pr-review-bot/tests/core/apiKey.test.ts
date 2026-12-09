@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { API_KEY_PREFIX, generateApiKey, hashApiKey, isWellFormedApiKey } from "../../src/core/apiKey.js";
 
@@ -33,5 +35,19 @@ describe("isWellFormedApiKey", () => {
   it("rejects a valid-length key with the wrong prefix", () => {
     const body = generateApiKey().slice(API_KEY_PREFIX.length);
     expect(isWellFormedApiKey(`xyz_${body}`)).toBe(false);
+  });
+});
+
+describe("the gitleaks rule for leaked keys", () => {
+  // `.gitleaks.toml` copies the key's shape by hand; if the two drift, the
+  // secret scanner stops catching leaked keys and nothing else fails.
+  it("matches exactly the keys generateApiKey produces", async () => {
+    const toml = await readFile(fileURLToPath(new URL("../../../.gitleaks.toml", import.meta.url)), "utf8");
+    const source = /id = "pr-review-bot-api-key"[\s\S]*?regex = '''(.+?)'''/.exec(toml)?.[1];
+    expect(source).toBeDefined();
+    const rule = new RegExp(`^${source ?? ""}$`);
+
+    expect(rule.test(generateApiKey())).toBe(true);
+    expect(rule.test(generateApiKey().slice(0, -1))).toBe(false);
   });
 });

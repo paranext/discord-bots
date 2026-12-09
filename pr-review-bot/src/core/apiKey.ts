@@ -4,6 +4,8 @@
  * the Worker runtime.
  */
 
+import { base64url } from "./encoding.js";
+
 /** Marks a string as one of this bot's keys, so a leaked one is recognisable
  *  in a paste or a secret scanner. */
 export const API_KEY_PREFIX = "prb_";
@@ -11,12 +13,6 @@ export const API_KEY_PREFIX = "prb_";
 const KEY_BYTES = 32;
 /** 32 bytes as base64url without padding is exactly 43 characters. */
 const WELL_FORMED = /^prb_[A-Za-z0-9_-]{43}$/;
-
-function base64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 
 export function generateApiKey(): string {
   return API_KEY_PREFIX + base64url(crypto.getRandomValues(new Uint8Array(KEY_BYTES)));

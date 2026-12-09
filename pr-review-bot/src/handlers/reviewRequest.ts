@@ -9,9 +9,7 @@ import {
   type InteractionResponse,
 } from "../discord/components.js";
 import { buildRequestModal } from "./modal.js";
-import { requestReview, type RequestDeps } from "./requestReview.js";
-
-export type { RequestDeps };
+import { requestReview, type RequestDeps, type RequestOutcome } from "./requestReview.js";
 
 interface SubmitInteraction {
   id?: string;
@@ -208,7 +206,7 @@ export async function finishSubmit(interaction: SubmitInteraction, deps: Request
  * The modal's adapter onto `requestReview`, run in the background after the
  * deferral: it flattens the modal, names the actor, and turns the outcome into
  * the ephemeral reply. A rejection goes through `reject()`, which owns the retry
- * stash; the core never touches it.
+ * stash; `requestReview` never touches it.
  */
 async function submit(interaction: SubmitInteraction, deps: RequestDeps): Promise<void> {
   const outcome = await requestReview(
@@ -225,19 +223,23 @@ async function submit(interaction: SubmitInteraction, deps: RequestDeps): Promis
     return;
   }
 
-  // The record is already stored, so the row is on the list either way. Say
-  // what failed rather than implying nothing happened.
-  const postedNote = outcome.posted
-    ? ""
-    : outcome.postFailedStatus !== null
-      ? ` I could not post the request message in the channel (Discord said ${outcome.postFailedStatus}), so nobody was pinged — but the PR is tracked.`
-      : " I did not post the request message in the channel, so nobody was pinged. Check /review-list to see whether the PR is tracked.";
-
   await editReply(deps, interaction, "confirm the request", {
     content:
       (outcome.kind === "created"
         ? `**${outcome.title}** is on the list.`
         : `Updated your existing request for **${outcome.title}** — it is back on the list.`) +
-      postedNote,
+      postedNote(outcome),
   });
+}
+
+/**
+ * What to add when the channel message did not go out. The record is already
+ * stored, so say what failed rather than implying nothing happened.
+ */
+function postedNote(outcome: Extract<RequestOutcome, { posted: boolean }>): string {
+  if (outcome.posted) return "";
+  if (outcome.postFailedStatus !== null) {
+    return ` I could not post the request message in the channel (Discord said ${outcome.postFailedStatus}), so nobody was pinged — but the PR is tracked.`;
+  }
+  return " I did not post the request message in the channel, so nobody was pinged. Check `/review-list` to see whether the PR is tracked.";
 }

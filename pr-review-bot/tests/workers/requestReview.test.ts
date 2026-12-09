@@ -4,7 +4,7 @@ import type { PrSnapshot } from "../../src/core/exit.js";
 import { DiscordRest } from "../../src/discord/rest.js";
 import { CredentialProvider } from "../../src/github/credentials.js";
 import type { FetchOutcome } from "../../src/github/query.js";
-import { requestReview, type RequestCoreDeps, type Requester } from "../../src/handlers/requestReview.js";
+import { requestReview, type RequestReviewDeps, type Requester } from "../../src/handlers/requestReview.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import type { DigestPayload, DigestPublisher } from "../../src/store/types.js";
 
@@ -80,7 +80,7 @@ function publisher(): DigestPublisher {
   };
 }
 
-function deps(store: MemoryStore, now = NOW): RequestCoreDeps {
+function deps(store: MemoryStore, now = NOW): RequestReviewDeps {
   return {
     store,
     config,

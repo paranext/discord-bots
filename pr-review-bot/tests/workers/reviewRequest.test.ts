@@ -10,8 +10,8 @@ import {
   handleModalSubmit,
   handleRetryButton,
   openRequestModal,
-  type RequestDeps,
 } from "../../src/handlers/reviewRequest.js";
+import type { RequestDeps } from "../../src/handlers/requestReview.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import type { Command, DigestPayload, DigestPublisher, Store } from "../../src/store/types.js";
 

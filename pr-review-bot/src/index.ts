@@ -1,9 +1,10 @@
 import { config, ConfigError, loadConfig, type Config } from "../config/config.js";
 import { DiscordRest } from "./discord/rest.js";
 import { CredentialProvider } from "./github/credentials.js";
-import { apiJson, apiNotRecordedError, handleApiReviewRequest } from "./handlers/apiRequest.js";
+import { apiNotRecordedError, handleApiReviewRequest } from "./handlers/apiRequest.js";
 import { handleHealth } from "./handlers/health.js";
 import { handleInteraction } from "./handlers/interactions.js";
+import { jsonResponse } from "./handlers/json.js";
 import { runTick } from "./handlers/scheduled.js";
 import { handleStats } from "./handlers/stats.js";
 import { RecordsObject } from "./store/do.js";
@@ -115,7 +116,7 @@ export default {
 
     if (url.pathname === "/review-request") {
       if (request.method !== "POST") {
-        return apiJson({ result: "error", message: "Use POST." }, 405, { Allow: "POST" });
+        return jsonResponse({ result: "error", message: "Use POST." }, 405, { Allow: "POST" });
       }
       // The channel config is passed as a loader, read only once the key and
       // membership check out (as on `/interactions`). The handler catches its

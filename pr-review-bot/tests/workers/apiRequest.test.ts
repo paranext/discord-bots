@@ -5,7 +5,13 @@ import type { PrSnapshot } from "../../src/core/exit.js";
 import { DiscordRest } from "../../src/discord/rest.js";
 import { CredentialProvider } from "../../src/github/credentials.js";
 import type { FetchOutcome } from "../../src/github/query.js";
-import { handleApiReviewRequest, type ApiRequestDeps } from "../../src/handlers/apiRequest.js";
+import {
+  API_MEMBER_GONE_MESSAGE,
+  API_UNKNOWN_KEY_MESSAGE,
+  handleApiReviewRequest,
+  MAX_BODY_BYTES,
+  type ApiRequestDeps,
+} from "../../src/handlers/apiRequest.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import type { DigestPayload, DigestPublisher } from "../../src/store/types.js";
 
@@ -141,7 +147,7 @@ describe("handleApiReviewRequest", () => {
       expect(response.status).toBe(401);
       expect(await bodyOf(response)).toEqual({
         result: "error",
-        message: "Unknown or missing key. Run /review-key in Discord.",
+        message: API_UNKNOWN_KEY_MESSAGE,
       });
     }
     expect(use).not.toHaveBeenCalled();
@@ -187,7 +193,7 @@ describe("handleApiReviewRequest", () => {
   it("401s an unknown well-formed key", async () => {
     const response = await handleApiReviewRequest(post(generateApiKey()), deps(store));
     expect(response.status).toBe(401);
-    expect((await bodyOf(response)).message).toBe("Unknown or missing key. Run /review-key in Discord.");
+    expect((await bodyOf(response)).message).toBe(API_UNKNOWN_KEY_MESSAGE);
   });
 
   it("429s with Retry-After when the key is over its limit", async () => {
@@ -246,7 +252,7 @@ describe("handleApiReviewRequest", () => {
     expect(response.status).toBe(403);
     expect(await bodyOf(response)).toEqual({
       result: "error",
-      message: "You are no longer in the server, so your key was removed.",
+      message: API_MEMBER_GONE_MESSAGE,
     });
     expect(await store.useApiKey(await hashApiKey(key), NOW)).toEqual({ kind: "unknown" });
     expect(postedTo).toEqual([]);
@@ -319,6 +325,30 @@ describe("handleApiReviewRequest", () => {
       });
     }
     expect(githubSpy).not.toHaveBeenCalled();
+  });
+
+  it("413s a body over the cap without parsing it or calling GitHub", async () => {
+    const big = { url: URL_OK, urgency: "soon", note: "x".repeat(MAX_BODY_BYTES) };
+    const response = await handleApiReviewRequest(post(key, big), deps(store));
+
+    expect(response.status).toBe(413);
+    expect(await bodyOf(response)).toEqual({
+      result: "error",
+      message: "The request body is too large. Send only url, urgency and an optional note.",
+    });
+    expect(githubSpy).not.toHaveBeenCalled();
+  });
+
+  it("413s on a Content-Length over the cap, before reading the body", async () => {
+    const request = post(key);
+    const headers = new Headers(request.headers);
+    headers.set("Content-Length", String(MAX_BODY_BYTES + 1));
+    const response = await handleApiReviewRequest(
+      new Request(request.url, { method: "POST", headers, body: await request.text() }),
+      deps(store),
+    );
+
+    expect(response.status).toBe(413);
   });
 
   it("treats a null note as no note", async () => {

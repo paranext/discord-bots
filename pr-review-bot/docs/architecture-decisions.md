@@ -1169,7 +1169,8 @@ The hashes live under their **own Durable Object storage key**, `apiKeys`
 and not inside `StoreState`. Two reasons. `readState()` is `load()`, which
 `/health`, `/stats` and every renderer use, so a hash inside `StoreState` would
 travel down all of those paths. And each request counts against a rate limit
-(20 per key per fixed hour), so a count kept in `StoreState` would re-put the
+(20 per person per fixed hour; a re-issued key inherits the old key's window),
+so a count kept in `StoreState` would re-put the
 whole blob of records and stats on every request. The rule in
 `adr-durable-object-schema-version` (a persisted shape carries a version and
 one migration seam) is applied to this key from day one, so it does not ride on

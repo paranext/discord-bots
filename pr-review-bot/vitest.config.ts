@@ -39,6 +39,10 @@ export default defineConfig({
       include: ["src/**"],
       thresholds: {
         "src/core/**": { lines: 95, branches: 95, functions: 95, statements: 95 },
+        // The API key path is security code outside src/core, so it gets its
+        // own floor rather than riding on the handlers' overall figure.
+        "src/handlers/{apiRequest,reviewKey}.ts": { lines: 95, branches: 90, functions: 95, statements: 95 },
+        "src/store/apiKeys.ts": { lines: 95, branches: 90, functions: 95, statements: 95 },
       },
     },
   },

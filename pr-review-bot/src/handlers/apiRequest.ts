@@ -1,9 +1,10 @@
 import { ConfigError, type Config } from "../../config/config.js";
 import { hashApiKey, isWellFormedApiKey } from "../core/apiKey.js";
 import { apiRejectionMessage } from "../core/render/rejection.js";
-import { requestReview, type RequestCoreDeps, type RequestOutcome, type Requester } from "./requestReview.js";
+import { jsonResponse } from "./json.js";
+import { requestReview, type RequestReviewDeps, type RequestOutcome, type Requester } from "./requestReview.js";
 
-export interface ApiRequestDeps extends Omit<RequestCoreDeps, "config"> {
+export interface ApiRequestDeps extends Omit<RequestReviewDeps, "config"> {
   /** A loader, as on `/interactions`: the channel config is read only once the
    *  caller has proved they hold a key and are in the server, so nobody
    *  outside can learn the deploy is misconfigured or flood the logs with
@@ -26,6 +27,14 @@ const UNKNOWN_MEMBER = 10007;
 export const API_INTERNAL_ERROR_MESSAGE =
   "Something went wrong while recording that request, and the bot cannot tell how far it got. The PR may already be tracked; check /review-list before requesting it again.";
 
+/** One text for a missing, malformed and unknown key alike, so the answer never
+ *  tells a caller which of the three it was. */
+export const API_UNKNOWN_KEY_MESSAGE =
+  "Unknown or missing key. Run /review-key in Discord, replace PR_REVIEW_BOT_KEY in ~/.claude/settings.json with the new key, then restart Claude Code.";
+
+export const API_MEMBER_GONE_MESSAGE =
+  "You are no longer in the server, so your key was removed. Once you are back in the server, run /review-key in Discord for a new one.";
+
 /**
  * For a throw before `requestReview` ran: a config that failed to load, or a
  * store error while checking or revoking the key. Nothing was recorded or
@@ -35,16 +44,9 @@ export const API_INTERNAL_ERROR_MESSAGE =
 export const API_NOT_RECORDED_MESSAGE =
   "Something went wrong before the request was recorded. Nothing was posted; try again later.";
 
-/** Every answer from this route is JSON, so a client can always parse it. */
-export function apiJson(body: unknown, status: number, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json", ...headers },
-  });
-}
-
+// Every answer from this route is JSON, so a client can always parse it.
 function apiError(message: string, status: number, headers: Record<string, string> = {}): Response {
-  return apiJson({ result: "error", message }, status, headers);
+  return jsonResponse({ result: "error", message }, status, headers);
 }
 
 /**
@@ -114,10 +116,19 @@ async function checkMember(userId: string, deps: ApiRequestDeps): Promise<Member
 
 type Fields = { url: string; urgency: string; note: string };
 
-async function readFields(request: Request): Promise<Fields | null> {
+/** Far above any valid body (the URL and note caps are a few hundred
+ *  characters), but small enough that parsing never eats the CPU budget. */
+export const MAX_BODY_BYTES = 16_384;
+
+async function readFields(request: Request): Promise<Fields | "too-large" | null> {
+  // The header turns a large body away unread; the length check covers a
+  // body sent without one.
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY_BYTES) return "too-large";
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return "too-large";
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(text);
   } catch {
     return null;
   }
@@ -134,12 +145,12 @@ function outcomeResponse(outcome: RequestOutcome, config: Config): Response {
     const { rejection } = outcome;
     // A credential failure is the bot's problem, not the request's: 503 tells
     // the client that the same request may succeed later.
-    return apiJson(
+    return jsonResponse(
       { result: "rejected", reason: rejection.reason, message: apiRejectionMessage(rejection, config) },
       rejection.reason === "credential" ? 503 : 422,
     );
   }
-  return apiJson(
+  return jsonResponse(
     { result: outcome.kind, pr: outcome.slug, title: outcome.title, posted: outcome.posted },
     outcome.kind === "created" ? 201 : 200,
   );
@@ -187,11 +198,11 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
  *  the config and the body. Answers a refusal as a `Response`. */
 async function admit(request: Request, deps: ApiRequestDeps): Promise<Admitted | Response> {
   const key = bearerKey(request.headers.get("Authorization"));
-  if (key === null) return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
+  if (key === null) return apiError(API_UNKNOWN_KEY_MESSAGE, 401);
 
   const hash = await hashApiKey(key);
   const use = await deps.store.useApiKey(hash, deps.now());
-  if (use.kind === "unknown") return apiError("Unknown or missing key. Run /review-key in Discord.", 401);
+  if (use.kind === "unknown") return apiError(API_UNKNOWN_KEY_MESSAGE, 401);
   if (use.kind === "limited") {
     // At least 1: `Retry-After: 0` invites an immediate retry the window
     // would still refuse.
@@ -206,7 +217,7 @@ async function admit(request: Request, deps: ApiRequestDeps): Promise<Admitted |
   const member = await checkMember(use.userId, deps);
   if (member.kind === "gone") {
     await deps.store.revokeApiKey(hash);
-    return apiError("You are no longer in the server, so your key was removed.", 403);
+    return apiError(API_MEMBER_GONE_MESSAGE, 403);
   }
   if (member.kind === "unknown") {
     return apiError(
@@ -218,6 +229,9 @@ async function admit(request: Request, deps: ApiRequestDeps): Promise<Admitted |
   const config = deps.config();
 
   const fields = await readFields(request);
+  if (fields === "too-large") {
+    return apiError("The request body is too large. Send only url, urgency and an optional note.", 413);
+  }
   if (fields === null) {
     return apiError("Send JSON with string url and urgency, and an optional string note.", 400);
   }
