@@ -32,10 +32,11 @@ fixing one field doesn't mean retyping the rest.
 ## From Claude Code
 
 If you work mainly in Claude Code, you can request a review from there and it
-appears in the channel exactly as if you had run `/review-request`, credited
-to you. Say "request a review on this" (or accept Claude's offer when it has
-just opened a PR); Claude fills in an urgency and a note you can change, and
-nothing is sent until you approve Claude Code's permission prompt.
+appears as if you had run `/review-request`, credited to you. It always posts
+in the digest channel, even on a deploy with more than one review channel. Say
+"request a review on this" (or accept Claude's offer when it has just opened a
+PR); Claude fills in an urgency and a note you can change, and nothing is sent
+until you approve Claude Code's permission prompt.
 
 One-time setup:
 
@@ -83,6 +84,10 @@ checked against its documentation on 2026-11-13, not from this bot:
   `tool.check` can approve a call the hook would have prompted for. If you
   install mods, you are trusting them with this too. Deny and ask permission
   rules you wrote still apply.
+- *A command that doesn't name the key:* the hook prompts only when the command
+  text contains `PR_REVIEW_BOT_KEY`. A command that reads the key some other
+  way (a script file, `printenv`, a variable name built from pieces) gets no
+  prompt from the hook, which is why the skill sends only the one `curl` shape.
 
 The server enforces what it can regardless (Blocking needs a note, the hourly
 limit, the same checks as the modal), but the approval itself is a prompt, not

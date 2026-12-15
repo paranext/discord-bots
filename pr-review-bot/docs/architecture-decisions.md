@@ -316,6 +316,16 @@ refusing private repos at submit (`repository.isPrivate`) is the smallest fix.
   discuss a PR as well. It stays available as a server setting if habit-pasting
   becomes a real problem (`docs/operations.md`).
 
+**Amendment (2026-12-15).** The trigger above is met: the bot runs in the
+public Paratext Collaboration server, whose review channel is open to every
+member. Revisited and **kept**: private-repo PRs are still accepted. Being in
+the Discord server does not give anyone access to the repo, so a person
+without it cannot open the PR or act on it. Accepted with that: anyone in the
+server sees the title, author login and draft state a private PR's post
+shows, and can tell from the rejection whether a private repo or PR exists.
+`POST /review-request` (`adr-self-served-api-keys`) lets them check that from
+a script, 20 requests an hour per key.
+
 ## adr-store-command-interface
 
 **Context.** The store holds all mutable record state and must serialize
@@ -1196,21 +1206,23 @@ after a misconfiguration, and everyone would have to re-mint. A 503 costs one
 retry later. `docs/operations.md` reads the two bursts accordingly: many 503s
 point at `DISCORD_GUILD_ID` or Discord itself, many 403s mean people left.
 
-**Accepted residual.** `/review-key` is gated on the review channels
-(`allowedChannelIds`), exactly like `/review-request`: without the gate, anyone
-in the server could mint a key and post into the review channel, including
-people who cannot see it or whom an admin has kept from the command. But
-the gate is checked when the key is *minted*. The endpoint checks only
-**server membership**, not access to the review channel, so a key keeps working
-after its owner loses access to the review channel while staying in the server
-(a role change, say). The API then accepts a request from someone the modal
-would no longer let in. This is accepted for the same reason
-`adr-command-only-requests` accepts that any server member can put a PR on the
-digest: the server's members are the team. It has the same trigger for
-revisiting: if the server ever admits people outside the org, or channel access
-starts to mean something, the endpoint has to check the owner's permissions in
-the review channel (or keys have to expire), and this ADR is superseded. Until
-then the person can rotate by running the command again, or leave.
+**Who can hold a key.** `/review-key` is gated on the review channels
+(`allowedChannelIds`), exactly like `/review-request`, so a key goes to exactly
+the people who could use the modal. The bot runs in the public Paratext
+Collaboration server and its review channel is open to every member, so that
+is anyone in the server, not only the team. A key grants nothing the modal
+does not already grant; what it adds is automation, bounded by the rate limit.
+What that exposes about private repos is accepted in the 2026-12-15 amendment
+to `adr-command-only-requests`.
+
+**Accepted residual.** The gate is checked when the key is *minted*. The
+endpoint checks only **server membership**, not access to the review channel,
+so a key would keep working after its owner lost access to the channel while
+staying in the server. With the channel open to every member that cannot
+happen today. If the review channel is ever restricted (by a role, say), the
+endpoint has to check the owner's permissions in it on every request, or keys
+have to expire, and this ADR is superseded. Until then the person can rotate
+by running the command again, or leave.
 
 **Consequences.**
 - There is no list of keys and no admin revoke. Replacing a key is the person's
@@ -1222,9 +1234,11 @@ then the person can rotate by running the command again, or leave.
 - Approval is Claude Code's permission prompt, forced by a `PreToolUse` hook
   that returns `ask` for any command that names the key. The README records the
   documented gaps: bypass mode is not documented as honouring a hook's `ask`
-  (the skill then waits for a yes in chat), and a `tool.check` mod can approve
-  past the hook. This is a prompt, not a server guarantee, so the server still
-  enforces what it can (Blocking needs a note, the rate limit).
+  (the skill then waits for a yes in chat), a `tool.check` mod can approve
+  past the hook, and a command that reads the key without naming it (a script
+  file, `printenv`, a split variable name) gets no prompt from the hook. This
+  is a prompt, not a server guarantee, so the server still enforces what it can
+  (Blocking needs a note, the rate limit).
 - A re-request through the API clears any claim and pings the channel, as the
   modal does, so the skill never retries a POST on its own.
 
@@ -1253,6 +1267,6 @@ change, so this is not done here.
 - *Fail open when Discord is unreachable* — a stranger's request could post
   after their access ended, for as long as the outage lasts.
 - *Check the owner's channel permissions on every request* — the right fix if
-  the residual above ever matters, but it needs a second Discord call per
-  request and a permission computation for a risk the server's membership
-  already bounds today.
+  the review channel is ever restricted, but the channel is open to every
+  member today, so the check would always pass, at the cost of a second
+  Discord call per request and a permission computation.

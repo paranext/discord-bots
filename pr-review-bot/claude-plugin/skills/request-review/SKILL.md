@@ -5,7 +5,7 @@ description: Request a review of a pull request in the team's review channel. Us
 
 # Request a review
 
-This posts a review request to the team's review channel through the PR review bot, exactly as if the developer had run `/review-request` in Discord. The post is credited to the developer who owns the key.
+This posts a review request to the team's review channel through the PR review bot, as if the developer had run `/review-request` in Discord. The post is credited to the developer who owns the key, and it always goes to the digest channel, even when the deploy has more than one review channel.
 
 ## When to offer
 
@@ -53,7 +53,7 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
 
    For a draft: `Requesting review: <title> (draft) · Soon · "<note>"`. Use the urgency's label (Blocking, Soon, This week) in the line. The developer can change any part in their reply. If this PR was already requested earlier in the conversation, say that sending again clears any reviewer's claim and pings the channel again.
 
-   Claude Code's permission prompt on the next step is the developer's yes: this plugin's hook forces that prompt for any command that uses the key. If you can't be sure the permission prompt will appear (for example in bypass permissions mode), wait for an explicit yes in chat before sending.
+   Claude Code's permission prompt on the next step is the developer's yes: this plugin's hook forces that prompt for any command that names the key variable (`PR_REVIEW_BOT_KEY`). If you can't be sure the permission prompt will appear (for example in bypass permissions mode), wait for an explicit yes in chat before sending.
 
 5. **Send it** with exactly this command shape, using the Bash tool with the summary line from step 4 as the call's description:
 
