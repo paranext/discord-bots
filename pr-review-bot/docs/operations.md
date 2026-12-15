@@ -171,9 +171,11 @@ one date. **This is why it must be tracked here, by hand, and why a key
 rotated late is caught by whoever reads this document — not by any
 endpoint.**
 
-- **GitHub App private key created/last rotated:** 15 Dec 2026
-- **`GH_PUBLIC_TOKEN` expiry date:** 15 Dec 2027. Renew it by mid-November
-  2027 (`docs/setup.md` step 8).
+- **GitHub App private key created/last rotated:** 2026-12-15. Rotate it yearly:
+  next by 2027-12-15.
+- **`GH_PUBLIC_TOKEN` expiry date:** 2027-12-15. Renew it by 2027-11-15
+  (`docs/setup.md` step 8); a maintainer's calendar reminder tracks this
+  date, but nothing in the bot does.
 
 ## Adding a repo
 
