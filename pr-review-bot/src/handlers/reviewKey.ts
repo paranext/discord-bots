@@ -44,3 +44,46 @@ export async function handleReviewKey(user: DiscordUser, deps: ReviewKeyDeps): P
     ].join("\n"),
   );
 }
+
+/** Manage Server and Administrator. Discord computes Administrator as every
+ *  permission in the interaction's `member.permissions`, but checking it by name
+ *  does not rely on that. */
+const MANAGE_GUILD = 1n << 5n;
+const ADMINISTRATOR = 1n << 3n;
+
+/** True when the interaction's `member.permissions` (a decimal bitfield
+ *  string) includes Manage Server. Anything unreadable is false. */
+export function canManageServer(permissions: string | undefined): boolean {
+  if (permissions === undefined || !/^\d+$/.test(permissions)) return false;
+  const bits = BigInt(permissions);
+  return (bits & (MANAGE_GUILD | ADMINISTRATOR)) !== 0n;
+}
+
+export interface RevokeKeyDeps {
+  store: Store;
+}
+
+/**
+ * `/review-key-revoke user:@someone`: drops that person's key, for an admin
+ * removing someone from reviews or killing a leaked key. The command is
+ * registered for Manage Server only, but a server admin can widen that in
+ * Integrations settings, so the caller's permissions are checked here too. No
+ * channel gate: an admin may need it outside the review channels.
+ */
+export async function handleRevokeKey(
+  callerPermissions: string | undefined,
+  targetUserId: string | undefined,
+  deps: RevokeKeyDeps,
+): Promise<InteractionResponse> {
+  if (!canManageServer(callerPermissions)) {
+    return ephemeral("Only members with Manage Server can revoke someone's key.");
+  }
+  if (targetUserId === undefined) return ephemeral("Name the member whose key to revoke.");
+  const revoked = await deps.store.revokeUserApiKey(targetUserId);
+  if (!revoked) return ephemeral(`<@${targetUserId}> has no key. Nothing changed.`);
+  return ephemeral(
+    `Revoked <@${targetUserId}>'s key. Their review requests from Claude Code stop now. ` +
+      "They can get a new key with `/review-key` while they can still use it in a review channel, " +
+      "so to keep them out, also remove their access to the review channels.",
+  );
+}

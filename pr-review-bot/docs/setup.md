@@ -274,13 +274,14 @@ the same shape as `npm run preview`. (It used to be documented as
 `npx tsx …`; `tsx` is not a dependency of this repo, so that line asked npm
 to fetch a package nothing here declares.)
 
-This registers `/review-key`, `/review-list`, `/review-request` and
-`/review-stats`; there is no flag. When a release adds a command
+This registers `/review-key`, `/review-key-revoke`, `/review-list`,
+`/review-request` and `/review-stats`; there is no flag. When a release adds a command
 (`/review-stats` was added with schema v7, `/review-key` with review requests
 from Claude Code), the next deploy registers it; no manual step. If a
 deployment predates `/review-key`, re-run the command above (or the Deploy
 workflow) once so it appears in Discord. `/review-key` is gated on the same
-review channels as `/review-request` (`REVIEW_CHANNEL_IDS`).
+review channels as `/review-request` (`REVIEW_CHANNEL_IDS`). `/review-key-revoke`
+is visible only to members with Manage Server, in any channel.
 
 Then announce it to the team, and set the channel topic (or pin a message)
 saying: "Use `/review-request` to ask for a review. Pasted links aren't

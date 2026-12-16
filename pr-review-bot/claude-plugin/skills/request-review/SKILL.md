@@ -82,7 +82,7 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
    | 200 | `{"result":"updated","pr","title","posted"}` | The PR was already on the list; its request was updated, any claim cleared, and the channel pinged again. |
    | 400 | `{"result":"error","message"}` | The request body was malformed (bad JSON or a missing field). That's a mistake in the command, not the PR: fix the JSON and ask before sending again. |
    | 401 | `{"result":"error","message"}` | The key is missing or not recognised. Run `/review-key` in Discord for a new one and update `~/.claude/settings.json`. |
-   | 403 | `{"result":"error","message"}` | The bot no longer finds the developer in the Discord server, so it removed the key. Once back in the server, run `/review-key` for a new one. |
+   | 403 | `{"result":"error","message"}` | Either the bot no longer finds the developer in the Discord server, so it removed the key (once back in the server, run `/review-key` for a new one), or the developer is timed out there and the key works again when the timeout ends. Relay the bot's message, which says which; don't retry. |
    | 404 | Plain text `not found` (not JSON) | `PR_REVIEW_BOT_URL` doesn't point at the bot. Check the URL in `~/.claude/settings.json` without printing the file: it should be the bot's base URL, e.g. `https://….workers.dev`. Nothing was posted. |
    | 405 | `{"result":"error","message"}` | The request wasn't a POST: a mistake in the command. |
    | 413 | `{"result":"error","message"}` | The body was too large. That's a mistake in the command: send only `url`, `urgency` and `note`, and ask before sending again. Nothing was posted. |

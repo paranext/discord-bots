@@ -9,7 +9,7 @@ import { verifyDiscordRequest } from "../discord/verify.js";
 import type { CredentialProvider } from "../github/credentials.js";
 import type { Command, CommandResult, Store } from "../store/types.js";
 import { renderReviewList } from "./reviewList.js";
-import { handleReviewKey, notInServer } from "./reviewKey.js";
+import { handleReviewKey, handleRevokeKey, notInServer } from "./reviewKey.js";
 import { reviewStatsResponse } from "./reviewStats.js";
 import { jsonResponse as json } from "./json.js";
 import type { RequestDeps } from "./requestReview.js";
@@ -52,8 +52,17 @@ interface Interaction {
   id?: string;
   /** Valid for 15 minutes. The credential for editing the deferred reply. */
   token?: string;
-  data?: { custom_id?: string; values?: string[]; name?: string; components?: unknown };
-  member?: { user: { id: string; global_name?: string | null; username: string } };
+  data?: {
+    custom_id?: string;
+    values?: string[];
+    name?: string;
+    components?: unknown;
+    /** A slash command's options; a USER option's value is the user's id. */
+    options?: { name: string; type: number; value?: unknown }[];
+  };
+  /** `permissions` is the member's permissions in the channel, as a decimal
+   *  bitfield string. Present on every interaction from a guild. */
+  member?: { user: { id: string; global_name?: string | null; username: string }; permissions?: string };
   user?: { id: string; global_name?: string | null; username: string };
   channel_id?: string;
 }
@@ -141,6 +150,13 @@ export async function handleInteraction(request: Request, entry: InteractionEntr
         return json(notAllowedChannel(deps.config, "review-key"));
       }
       return json(await handleReviewKey(interaction.member.user, deps));
+    }
+    if (interaction.data?.name === "review-key-revoke") {
+      if (interaction.member === undefined) return json(ephemeral("Run `/review-key-revoke` in the server."));
+      const target = interaction.data.options?.find((o) => o.name === "user")?.value;
+      return json(
+        await handleRevokeKey(interaction.member.permissions, typeof target === "string" ? target : undefined, deps),
+      );
     }
     return json(ephemeral("That command is not enabled yet."));
   }

@@ -89,6 +89,17 @@ export function useKey(
   return { state: { ...state, byHash: { ...state.byHash, [hash]: next } }, result: { kind: "ok", userId: entry.userId } };
 }
 
+/**
+ * Drops whatever key `userId` holds, for an admin who cannot know its hash.
+ * `revoked` says whether there was one, so the reply can tell an admin they
+ * named someone with no key.
+ */
+export function revokeUserKey(state: ApiKeyState, userId: string): { state: ApiKeyState; revoked: boolean } {
+  const hash = state.byUser[userId];
+  if (hash === undefined) return { state, revoked: false };
+  return { state: revokeKey(state, hash), revoked: true };
+}
+
 export function revokeKey(state: ApiKeyState, hash: string): ApiKeyState {
   const entry = state.byHash[hash];
   if (entry === undefined) return state;

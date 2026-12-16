@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { config, loadConfig } from "../../config/config.js";
 import { DiscordRest, makeDigestPublisher } from "../discord/rest.js";
-import { API_KEYS_STORAGE_KEY, issueKey, migrateApiKeys, revokeKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
+import { API_KEYS_STORAGE_KEY, issueKey, migrateApiKeys, revokeKey, revokeUserKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
 import { applyCommands, emptyState } from "./apply.js";
 import { commitTick, digestHashWriteBack, renderAndPatch, tickWriteBack } from "./memory.js";
 import { migrateState, type StoredState } from "./schema.js";
@@ -249,6 +249,15 @@ export class RecordsObject extends DurableObject<RecordsObjectEnv> implements St
   async revokeApiKey(hash: string): Promise<void> {
     await this.withApiKeys(async (keys) => {
       await this.saveApiKeys(revokeKey(keys, hash));
+    });
+  }
+
+  async revokeUserApiKey(userId: string): Promise<boolean> {
+    return this.withApiKeys(async (keys) => {
+      const revoked = revokeUserKey(keys, userId);
+      // No write when there was nothing to drop.
+      if (revoked.revoked) await this.saveApiKeys(revoked.state);
+      return revoked.revoked;
     });
   }
 }

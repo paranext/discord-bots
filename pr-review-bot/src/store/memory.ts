@@ -1,7 +1,7 @@
 import { config as staticConfig, type Config } from "../../config/config.js";
 import { renderDailyPost } from "../core/render/daily.js";
 import { renderDigest } from "../core/render/digest.js";
-import { emptyApiKeys, issueKey, revokeKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
+import { emptyApiKeys, issueKey, revokeKey, revokeUserKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
 import { applyCommands, emptyState } from "./apply.js";
 import {
   LEASE_TIMEOUT_MS,
@@ -414,5 +414,11 @@ export class MemoryStore implements Store {
 
   async revokeApiKey(hash: string): Promise<void> {
     this.apiKeys = revokeKey(this.apiKeys, hash);
+  }
+
+  async revokeUserApiKey(userId: string): Promise<boolean> {
+    const revoked = revokeUserKey(this.apiKeys, userId);
+    this.apiKeys = revoked.state;
+    return revoked.revoked;
   }
 }

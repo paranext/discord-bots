@@ -197,6 +197,7 @@ function countingStore(inner: Store) {
     issueApiKey: (userId, hash, now) => inner.issueApiKey(userId, hash, now),
     useApiKey: (hash, now) => inner.useApiKey(hash, now),
     revokeApiKey: (hash) => inner.revokeApiKey(hash),
+    revokeUserApiKey: (userId) => inner.revokeUserApiKey(userId),
   };
   return { store, calls };
 }

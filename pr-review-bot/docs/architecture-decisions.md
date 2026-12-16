@@ -1192,8 +1192,11 @@ Discord whether the key's owner is still in the server (`GET
 /guilds/{guild}/members/{user}`) before posting anything. Posting on someone's
 behalf without knowing they are still a member is the worse outcome, so any
 answer that is not a clear "yes" is not a post. Mapping:
-- 200: proceed. The requester's name is `global_name ?? username`, the same
-  expression the modal uses.
+- 200: proceed, unless the member is **timed out**
+  (`communication_disabled_until` is in the future): then 403, and the key is
+  kept, since a timeout ends on its own. The field is in the member object
+  this call already fetches, so honouring it costs nothing. The requester's
+  name is `global_name ?? username`, the same expression the modal uses.
 - 404 whose body has Discord error code **10007 (Unknown Member)**: 403, and
   the key is deleted. **This is the only answer that revokes.**
 - Everything else (404 with 10004 Unknown Guild, 401, 403, 429, a 5xx, a
@@ -1215,18 +1218,32 @@ does not already grant; what it adds is automation, bounded by the rate limit.
 What that exposes about private repos is accepted in the 2026-12-15 amendment
 to `adr-command-only-requests`.
 
-**Accepted residual.** The gate is checked when the key is *minted*. The
-endpoint checks only **server membership**, not access to the review channel,
-so a key would keep working after its owner lost access to the channel while
-staying in the server. With the channel open to every member that cannot
-happen today. If the review channel is ever restricted (by a role, say), the
-endpoint has to check the owner's permissions in it on every request, or keys
-have to expire, and this ADR is superseded. Until then the person can rotate
-by running the command again, or leave.
+**Removing someone from reviews.** The gate is checked when the key is
+*minted*; on each request the endpoint checks server membership and timeouts,
+not access to the review channel. So a key outlives everything short of a kick
+or a timeout: a channel permission overwrite, blocking the bot's commands in
+Integrations settings, or a key that leaked from someone in good standing. The
+team reserves the right to remove someone from reviews without removing them
+from the server, so that is not accepted. Two levers close it:
+- **`/review-key-revoke user:@member`** drops that member's key. It is
+  registered with `default_member_permissions` set to Manage Server and offered
+  only in the server, and the handler checks the caller's `member.permissions`
+  again (Manage Server or Administrator), because a server admin can widen who
+  sees a command in Integrations settings. It works from any channel. It uses
+  the `byUser` index, so an admin never needs the key or its hash.
+- **A timeout pauses the key** (see the mapping above), so muting someone in
+  Discord also stops the bot posting for them.
+
+Revoking does not stop the member minting a new key while they can still run
+`/review-key` in a review channel, so removing someone for good means revoking
+*and* taking away their access to the review channels. If the review channel is
+ever restricted (by a role, say), the endpoint should also check the owner's
+permissions in it on every request, and this ADR is amended.
 
 **Consequences.**
-- There is no list of keys and no admin revoke. Replacing a key is the person's
-  `/review-key`; leaving the server is what removes access.
+- There is no list of keys. Replacing a key is the person's `/review-key`;
+  an admin removes one with `/review-key-revoke`, and leaving the server
+  removes it on the next request.
 - A key in `~/.claude/settings.json` `env` is in the environment of every
   subprocess Claude Code starts, MCP servers and hooks included. Accepted: it
   can only request reviews as its owner, 20 an hour, and an OS keychain would
@@ -1266,6 +1283,10 @@ change, so this is not done here.
   misconfiguration or a Discord outage.
 - *Fail open when Discord is unreachable* — a stranger's request could post
   after their access ended, for as long as the outage lasts.
+- *Key expiry* (say 90 days) — would bound a stale or leaked key with no admin
+  action, but every person would have to re-mint and edit their settings file
+  on a schedule. Admin revoke covers the leaked-key case without that cost;
+  revisit if keys are found lingering.
 - *Check the owner's channel permissions on every request* — the right fix if
   the review channel is ever restricted, but the channel is open to every
   member today, so the check would always pass, at the cost of a second

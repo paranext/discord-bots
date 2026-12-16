@@ -291,6 +291,9 @@ export interface Store {
   /** Looks up a key and counts the request against its rate-limit window. */
   useApiKey(hash: string, now: number): Promise<ApiKeyUse>;
   revokeApiKey(hash: string): Promise<void>;
+  /** Drops `userId`'s key, if they hold one, for `/review-key-revoke`.
+   *  Resolves true when there was a key to drop. */
+  revokeUserApiKey(userId: string): Promise<boolean>;
 }
 
 export type { Config };

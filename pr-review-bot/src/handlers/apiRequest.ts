@@ -32,6 +32,12 @@ export const API_INTERNAL_ERROR_MESSAGE =
 export const API_UNKNOWN_KEY_MESSAGE =
   "Unknown or missing key. Run /review-key in Discord, replace PR_REVIEW_BOT_KEY in ~/.claude/settings.json with the new key, then restart Claude Code.";
 
+/** For a member who is timed out. The key is kept: a timeout ends on its own,
+ *  and the owner did nothing to the key. */
+export function apiTimedOutMessage(until: number): string {
+  return `You are timed out in the server until ${new Date(until).toISOString()}, so the bot will not post review requests for you until then. Your key still works once the timeout ends.`;
+}
+
 export const API_MEMBER_GONE_MESSAGE =
   "You are no longer in the server, so your key was removed. Once you are back in the server, run /review-key in Discord for a new one.";
 
@@ -96,12 +102,31 @@ function isUnknownMember(status: number, body: string): boolean {
   }
 }
 
-type MemberCheck = { kind: "member"; name: string } | { kind: "gone" } | { kind: "unknown" };
+type MemberCheck =
+  | { kind: "member"; name: string }
+  | { kind: "timed-out"; until: number }
+  | { kind: "gone" }
+  | { kind: "unknown" };
+
+/** The end of the member's timeout, or null when they are not timed out now.
+ *  A time that does not parse is treated as no timeout: Discord documents an
+ *  ISO 8601 time or null here, and refusing on garbage would lock someone out
+ *  over a field we failed to read. */
+function timeoutEnd(until: string | null | undefined, now: number): number | null {
+  if (until === null || until === undefined) return null;
+  const end = Date.parse(until);
+  return Number.isFinite(end) && end > now ? end : null;
+}
 
 async function checkMember(userId: string, deps: ApiRequestDeps): Promise<MemberCheck> {
   try {
     const member = await deps.rest.getGuildMember(deps.guildId, userId);
     if (member.ok) {
+      // A timeout is in the member object this call already fetched, so
+      // honouring it costs nothing. Without it, muting someone would stop
+      // them typing in the channel but not the bot posting for them.
+      const until = timeoutEnd(member.value.communication_disabled_until, deps.now());
+      if (until !== null) return { kind: "timed-out", until };
       // The same expression as the modal, so one person shows under one name
       // whichever way they asked. Never the server nickname.
       const user = member.value.user;
@@ -167,7 +192,7 @@ type Admitted = { fields: Fields; requester: Requester; config: Config };
  * costs a hash or a store call; the store call counts the request against the
  * key's limit before anything reaches Discord or GitHub; and membership is
  * checked live on every request, so leaving the server ends the key's use even
- * though it was minted while its owner was in. Never log the header or the key.
+ * though it was minted while its owner was in, and a timeout pauses it. Never log the header or the key.
  *
  * A throw before `requestReview` runs is a 503 that says nothing was recorded;
  * only a throw from `requestReview` itself gets the 500 that says it may have.
@@ -219,6 +244,7 @@ async function admit(request: Request, deps: ApiRequestDeps): Promise<Admitted |
     await deps.store.revokeApiKey(hash);
     return apiError(API_MEMBER_GONE_MESSAGE, 403);
   }
+  if (member.kind === "timed-out") return apiError(apiTimedOutMessage(member.until), 403);
   if (member.kind === "unknown") {
     return apiError(
       "The bot could not confirm you are in the server right now. Nothing was posted; try again shortly. This attempt still counts toward your hourly limit.",

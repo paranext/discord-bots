@@ -130,6 +130,7 @@ function recordingStore(inner: Store): { store: Store; applied: Command[][] } {
       issueApiKey: (userId, hash, now) => inner.issueApiKey(userId, hash, now),
       useApiKey: (hash, now) => inner.useApiKey(hash, now),
       revokeApiKey: (hash) => inner.revokeApiKey(hash),
+      revokeUserApiKey: (userId) => inner.revokeUserApiKey(userId),
     },
     applied,
   };
@@ -240,6 +241,7 @@ describe("finishSubmit", () => {
       issueApiKey: (userId, hash, now) => store.issueApiKey(userId, hash, now),
       useApiKey: (hash, now) => store.useApiKey(hash, now),
       revokeApiKey: (hash) => store.revokeApiKey(hash),
+      revokeUserApiKey: (userId) => store.revokeUserApiKey(userId),
     };
 
     await finishSubmit(submission({ url: "https://github.com/paranext/paranext-core/issues/1" }), deps(failing));

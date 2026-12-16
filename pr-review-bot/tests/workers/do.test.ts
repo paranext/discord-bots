@@ -84,6 +84,15 @@ describe("RecordsObject", () => {
     expect(await stub.useApiKey("h1", T0 + 2000)).toEqual({ kind: "unknown" });
   });
 
+  it("revokes a user's key by user id, and says when there was none", async () => {
+    const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-revoke-user"));
+    await stub.issueApiKey("u1", "h1", T0);
+
+    expect(await stub.revokeUserApiKey("u1")).toBe(true);
+    expect(await stub.useApiKey("h1", T0 + 1000)).toEqual({ kind: "unknown" });
+    expect(await stub.revokeUserApiKey("u1")).toBe(false);
+  });
+
   it("answers useApiKey on a deploy whose channel secrets are broken", async () => {
     // A bad REVIEW_CHANNEL_IDS must not turn every keyed request (a scanner's
     // unknown key included) into a 500: the rate limit doesn't depend on env.
@@ -108,6 +117,7 @@ describe("RecordsObject", () => {
       await expect(object.useApiKey("h1", T0)).rejects.toThrow(/version 2/);
       await expect(object.issueApiKey("u1", "h1", T0)).rejects.toThrow(/version 2/);
       await expect(object.revokeApiKey("h1")).rejects.toThrow(/version 2/);
+      await expect(object.revokeUserApiKey("u1")).rejects.toThrow(/version 2/);
       // Every callback resolved: none threw inside blockConcurrencyWhile.
       for (const result of bcw.mock.results) await expect(result.value).resolves.toBeDefined();
       // The newer build's keys were left as they were.

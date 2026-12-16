@@ -16,6 +16,14 @@ export interface DiscordUser {
   global_name?: string | null;
 }
 
+/** The fields of Discord's guild member object that the bot reads. */
+export interface DiscordGuildMember {
+  user: DiscordUser;
+  /** When the member's timeout ends, as an ISO 8601 time; null or absent when
+   *  they are not timed out. A time in the past means the timeout has ended. */
+  communication_disabled_until?: string | null;
+}
+
 export type RestResult<T> = { ok: true; value: T } | { ok: false; status: number; body: string };
 
 export class DiscordRest {
@@ -141,8 +149,8 @@ export class DiscordRest {
    * The raw body is returned unparsed on any non-2xx so the caller decides what
    * counts as "left" versus a failure to fail closed on.
    */
-  getGuildMember(guildId: string, userId: string): Promise<RestResult<{ user: DiscordUser }>> {
-    return this.call<{ user: DiscordUser }>("GET", `/guilds/${guildId}/members/${userId}`);
+  getGuildMember(guildId: string, userId: string): Promise<RestResult<DiscordGuildMember>> {
+    return this.call<DiscordGuildMember>("GET", `/guilds/${guildId}/members/${userId}`);
   }
 
   /**

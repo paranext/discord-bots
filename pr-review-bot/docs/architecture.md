@@ -65,15 +65,16 @@ returns an outcome (rejected, created, updated); the modal adapter
 (`src/handlers/reviewRequest.ts`) turns it into Discord replies and the API
 handler turns it into JSON. Two entry points, one submit path, so they cannot
 disagree about what a valid request is. API requests post to
-`config.digestChannelId`. Keys are issued by the `/review-key` slash command
-(`src/handlers/reviewKey.ts`). See `adr-self-served-api-keys`.
+`config.digestChannelId`. Keys are issued by the `/review-key` slash command and
+revoked by an admin's `/review-key-revoke`, both in `src/handlers/reviewKey.ts`. See `adr-self-served-api-keys`.
 
 The keys live in the Durable Object under their own storage key, `apiKeys`
 (`src/store/apiKeys.ts`), not in `StoreState`: `byHash` (the SHA-256 of a key
 to its owner and rate-limit window) and `byUser` (an owner to their one
 current hash). It has its own `version` and `migrateApiKeys`; it does not ride
 on `CURRENT_SCHEMA_VERSION`. The `Store` methods are `issueApiKey`,
-`useApiKey` (lookup and rate count in one call) and `revokeApiKey`. The
+`useApiKey` (lookup and rate count in one call), `revokeApiKey` and
+`revokeUserApiKey` (for `/review-key-revoke`, by owner rather than hash). The
 Claude Code plugin lives in `claude-plugin/` and is listed by the repository
 root's `.claude-plugin/marketplace.json` (marketplace `discord-bots`).
 

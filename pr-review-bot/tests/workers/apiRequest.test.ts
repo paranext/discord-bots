@@ -7,6 +7,7 @@ import { CredentialProvider } from "../../src/github/credentials.js";
 import type { FetchOutcome } from "../../src/github/query.js";
 import {
   API_MEMBER_GONE_MESSAGE,
+  apiTimedOutMessage,
   API_UNKNOWN_KEY_MESSAGE,
   handleApiReviewRequest,
   MAX_BODY_BYTES,
@@ -256,6 +257,41 @@ describe("handleApiReviewRequest", () => {
     });
     expect(await store.useApiKey(await hashApiKey(key), NOW)).toEqual({ kind: "unknown" });
     expect(postedTo).toEqual([]);
+  });
+
+  it("403s a timed-out member, keeps the key and posts nothing", async () => {
+    const until = NOW + 3_600_000;
+    memberAnswer = () =>
+      new Response(
+        JSON.stringify({
+          user: { id: OWNER, username: "jolie_r", global_name: "Jolie" },
+          communication_disabled_until: new Date(until).toISOString(),
+        }),
+        { status: 200 },
+      );
+    const response = await handleApiReviewRequest(post(key), deps(store));
+
+    expect(response.status).toBe(403);
+    expect(await bodyOf(response)).toEqual({ result: "error", message: apiTimedOutMessage(until) });
+    expect((await store.useApiKey(await hashApiKey(key), NOW)).kind).toBe("ok");
+    expect(postedTo).toEqual([]);
+    expect(githubSpy).not.toHaveBeenCalled();
+  });
+
+  it("posts for a member whose timeout has ended or does not parse", async () => {
+    for (const value of [new Date(NOW - 1).toISOString(), "not a time"]) {
+      memberAnswer = () =>
+        new Response(
+          JSON.stringify({
+            user: { id: OWNER, username: "jolie_r", global_name: "Jolie" },
+            communication_disabled_until: value,
+          }),
+          { status: 200 },
+        );
+      const response = await handleApiReviewRequest(post(key), deps(store));
+
+      expect(response.status).toBeLessThan(300);
+    }
   });
 
   it("503s and keeps the key on Unknown Guild (10004)", async () => {

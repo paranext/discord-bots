@@ -104,7 +104,8 @@ permission rules. The skill always uses the Bash tool.
 `~/.claude/settings.json`, so the key and URL never arrive.
 
 If a request fails, Claude reports the bot's message: a 401 means run
-`/review-key` again, and a 403 means the bot no longer finds you in the server.
+`/review-key` again (your key was replaced or revoked), and a 403 means the bot
+no longer finds you in the server, or you are timed out there.
 
 ## How to say you are reviewing something
 

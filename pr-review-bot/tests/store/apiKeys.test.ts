@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { config } from "../../config/config.js";
-import { emptyApiKeys, issueKey, migrateApiKeys, revokeKey, useKey } from "../../src/store/apiKeys.js";
+import { emptyApiKeys, issueKey, migrateApiKeys, revokeKey, revokeUserKey, useKey } from "../../src/store/apiKeys.js";
 
 const T0 = 1_788_192_000_000;
 const MINUTE = 60_000;
@@ -53,6 +53,21 @@ describe("api key storage", () => {
     const s = revokeKey(issueKey(emptyApiKeys(), "u1", "h", T0), "h");
     expect(s.byHash).toEqual({});
     expect(s.byUser).toEqual({});
+  });
+
+  it("revoking by user drops that user's key and leaves others", () => {
+    let s = issueKey(emptyApiKeys(), "u1", "h1", T0);
+    s = issueKey(s, "u2", "h2", T0);
+    const revoked = revokeUserKey(s, "u1");
+
+    expect(revoked.revoked).toBe(true);
+    expect(useKey(revoked.state, "h1", T0, LIMIT).result).toEqual({ kind: "unknown" });
+    expect(useKey(revoked.state, "h2", T0, LIMIT).result).toEqual({ kind: "ok", userId: "u2" });
+  });
+
+  it("revoking by user reports a user with no key and changes nothing", () => {
+    const s = issueKey(emptyApiKeys(), "u1", "h1", T0);
+    expect(revokeUserKey(s, "u2")).toEqual({ state: s, revoked: false });
   });
 
   it("migrates undefined to empty", () => {
