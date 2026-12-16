@@ -1,3 +1,5 @@
+import { base64url } from "../core/encoding.js";
+
 export type CredentialGroup = "app" | "public";
 
 export interface GithubSecrets {
@@ -60,12 +62,6 @@ export function throttleDelayMs(headers: Headers | undefined, now: number): numb
 /** Private repos exist only in paranext, where an App can be installed. */
 export function routeOwner(owner: string): CredentialGroup {
   return owner.toLowerCase() === "paranext" ? "app" : "public";
-}
-
-function base64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function pemToPkcs8(pem: string): Uint8Array {

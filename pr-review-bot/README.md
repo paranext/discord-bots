@@ -29,6 +29,87 @@ see it), names the problem and how to fix it, and carries a **Fix and
 retry** button that reopens the form pre-filled with what you typed, so
 fixing one field doesn't mean retyping the rest.
 
+## From Claude Code
+
+If you work mainly in Claude Code, you can request a review from there and it
+appears as if you had run `/review-request`, credited to you. It always posts
+in the digest channel, even on a deploy with more than one review channel. Say
+"request a review on this" (or accept Claude's offer when it has just opened a
+PR); Claude fills in an urgency and a note you can change, and nothing is sent
+until you approve Claude Code's permission prompt.
+
+One-time setup:
+
+1. Add this repo as a plugin marketplace and install the plugin:
+
+   ```bash
+   claude plugin marketplace add paranext/discord-bots
+   claude plugin install pr-review-bot@discord-bots
+   ```
+
+   (Inside Claude Code: `/plugin marketplace add paranext/discord-bots`, then
+   `/plugin install pr-review-bot@discord-bots`.)
+2. In the review channel, run **`/review-key`**. The bot replies privately with
+   your key, shown once, and the worker URL. Running it again replaces the key.
+3. Edit `~/.claude/settings.json` **by hand** and add both values to its `env`
+   block, then restart Claude Code:
+
+   ```json
+   { "env": { "PR_REVIEW_BOT_URL": "https://...", "PR_REVIEW_BOT_KEY": "prb_..." } }
+   ```
+
+   Treat the key like a password, and never paste it into a Claude
+   conversation: it would sit in the transcript. It can only request reviews as
+   you, 20 an hour, and it stops working when you leave the server.
+
+**The approval prompt.** The plugin's hook raises Claude Code's permission
+prompt for the `curl` that sends the request. It shows the one-line summary
+(`Requesting review: <title> · Soon · "<note>"`) as the description, the full
+command including the JSON body, and a reason saying it sends a review request
+to the team's channel, labelled with the plugin's name. Approving it is the yes.
+Re-requesting a PR already on the list clears any reviewer's claim and pings the
+channel again, so Claude says so first and never retries a send by itself.
+
+**Where the prompt can be skipped.** These come from Claude Code's behaviour,
+checked against its documentation on 2026-11-13, not from this bot:
+
+- *Default and accept-edits modes, and auto mode:* the prompt appears. A hook's
+  `ask` is not decided by the auto-mode classifier.
+- *`dontAsk` mode and non-interactive `claude -p`:* calls that would prompt are
+  denied, so the request is refused and nothing is sent.
+- *`bypassPermissions`:* the documentation does not say that a hook's `ask`
+  still prompts there. So do not rely on it: the skill tells Claude to wait for
+  an explicit yes in chat before sending in that mode.
+- *Mods:* in a setup without managed settings, an installed mod that handles
+  `tool.check` can approve a call the hook would have prompted for. If you
+  install mods, you are trusting them with this too. Deny and ask permission
+  rules you wrote still apply.
+- *A command that doesn't name the key:* the hook prompts only when the command
+  text contains `PR_REVIEW_BOT_KEY`. A command that reads the key some other
+  way (a script file, `printenv`, a variable name built from pieces) gets no
+  prompt from the hook, which is why the skill sends only the one `curl` shape.
+- *A tool other than Bash or PowerShell:* the hook matches only those two. A
+  command run through any other tool that can run shell commands gets no
+  prompt from the hook and follows your normal permission rules.
+
+The server enforces what it can regardless (Blocking needs a note, the hourly
+limit, the same checks as the modal), but the approval itself is a prompt, not
+a server guarantee.
+
+**Windows.** Needs Git Bash. Claude Code only offers the Bash tool where Git
+Bash is installed, the `curl` runs through it, and the approval hook is a shell
+script run via `bash`. The hook also matches `Bash|PowerShell`, but it can
+only force the prompt where `bash` is on PATH: without Git Bash it fails
+without blocking, and a send through PowerShell then follows your normal
+permission rules. The skill always uses the Bash tool.
+
+**Not supported: Claude Code cloud sessions.** They do not read
+`~/.claude/settings.json`, so the key and URL never arrive.
+
+If a request fails, Claude reports the bot's message: a 401 means run
+`/review-key` again (your key was replaced or revoked), and a 403 means the bot
+no longer finds you in the server, or you are timed out there.
+
 ## How to say you are reviewing something
 
 Open the pinned message and pick the PR from the **`Claim a PR ▾`** menu. It

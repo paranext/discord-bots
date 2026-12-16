@@ -194,6 +194,10 @@ function countingStore(inner: Store) {
       calls.readState += 1;
       return inner.readState();
     },
+    issueApiKey: (userId, hash, now) => inner.issueApiKey(userId, hash, now),
+    useApiKey: (hash, now) => inner.useApiKey(hash, now),
+    revokeApiKey: (hash) => inner.revokeApiKey(hash),
+    revokeUserApiKey: (userId) => inner.revokeUserApiKey(userId),
   };
   return { store, calls };
 }

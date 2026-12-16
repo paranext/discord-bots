@@ -119,6 +119,7 @@ function deps(store: MemoryStore, verified = true, depsConfig = config) {
       publicToken: "ghp_public",
     }),
     appId: "app-1",
+    origin: "https://bot.example",
   };
 }
 
@@ -450,6 +451,129 @@ describe("handleInteraction — /review-request routing", () => {
       expect(body.data.content.toLowerCase()).not.toContain("not enabled");
     }
     expect((await store.readState()).meta.retryStash).toEqual({});
+  });
+
+  it("turns away /review-key from a channel not on the allowlist, issuing no key", async () => {
+    const { store } = makeStore([]);
+    const issue = vi.spyOn(store, "issueApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-3",
+      token: "tok",
+      channel_id: "some-other-channel",
+      member: { user: { id: "u1", global_name: "Katherine", username: "Katherine" } },
+      data: { name: "review-key" },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string } };
+    expect(body.data.content).toBe(`\`/review-key\` only works in <#${CHANNEL}>.`);
+    expect(body.data.content).not.toContain("/review-request");
+    expect(issue).not.toHaveBeenCalled();
+  });
+
+  it("tells a /review-key run from a DM to use the server, issuing no key", async () => {
+    // A DM interaction carries `user` and no `member`, and no allowlisted channel.
+    const { store } = makeStore([]);
+    const issue = vi.spyOn(store, "issueApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-4",
+      token: "tok",
+      channel_id: "dm-channel",
+      user: { id: "u1", global_name: "Katherine", username: "Katherine" },
+      data: { name: "review-key" },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string; flags: number } };
+    expect(body.data.content).toBe("Run `/review-key` in the server, in a review channel.");
+    expect(body.data.flags & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
+    expect(issue).not.toHaveBeenCalled();
+  });
+
+  function revokeRequest(permissions: string | undefined, target = "u2", channel = "some-other-channel") {
+    return rawRequest({
+      type: 2,
+      id: "c-5",
+      token: "tok",
+      channel_id: channel,
+      member: { user: { id: "admin", global_name: "Admin", username: "admin" }, permissions },
+      data: { name: "review-key-revoke", options: [{ name: "user", type: 6, value: target }] },
+    });
+  }
+
+  it("lets a Manage Server member revoke someone's key from any channel", async () => {
+    const { store } = makeStore([]);
+    await store.issueApiKey("u2", "h2", 0);
+    const response = await handleInteraction(revokeRequest("32"), deps(store));
+    const body = (await response.json()) as { data: { content: string; flags: number } };
+    expect(body.data.content).toBe(
+      "Revoked <@u2>'s key. Their review requests from Claude Code stop now. " +
+        "They can still get a new key by running `/review-key` in a review channel, " +
+        "so to keep them out, also remove their access to the review channels.",
+    );
+    expect(body.data.flags & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
+    expect(await store.useApiKey("h2", 0)).toEqual({ kind: "unknown" });
+  });
+
+  it("lets an Administrator revoke a key", async () => {
+    const { store } = makeStore([]);
+    await store.issueApiKey("u2", "h2", 0);
+    await handleInteraction(revokeRequest("8"), deps(store));
+    expect(await store.useApiKey("h2", 0)).toEqual({ kind: "unknown" });
+  });
+
+  it("refuses /review-key-revoke without Manage Server, keeping the key", async () => {
+    // A server admin can widen who sees the command, so the handler checks too.
+    for (const permissions of [undefined, "0", "2048", "not-a-number"]) {
+      const { store } = makeStore([]);
+      await store.issueApiKey("u2", "h2", 0);
+      const response = await handleInteraction(revokeRequest(permissions), deps(store));
+      const body = (await response.json()) as { data: { content: string } };
+      expect(body.data.content).toBe("Only members with Manage Server can revoke someone's key.");
+      expect(await store.useApiKey("h2", 0)).toEqual({ kind: "ok", userId: "u2" });
+    }
+  });
+
+  it("says when the named member has no key", async () => {
+    const { store } = makeStore([]);
+    const response = await handleInteraction(revokeRequest("32", "u3"), deps(store));
+    const body = (await response.json()) as { data: { content: string } };
+    expect(body.data.content).toBe("<@u3> has no key. Nothing changed.");
+  });
+
+  it("asks for a member when /review-key-revoke names none, revoking nothing", async () => {
+    const { store } = makeStore([]);
+    const revoke = vi.spyOn(store, "revokeUserApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-7",
+      token: "tok",
+      channel_id: "some-other-channel",
+      member: { user: { id: "admin", global_name: "Admin", username: "admin" }, permissions: "32" },
+      data: { name: "review-key-revoke" },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string; flags: number } };
+    expect(body.data.content).toBe("Name the member whose key to revoke.");
+    expect(body.data.flags & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it("turns away /review-key-revoke from a DM", async () => {
+    const { store } = makeStore([]);
+    const revoke = vi.spyOn(store, "revokeUserApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-6",
+      token: "tok",
+      channel_id: "dm-channel",
+      user: { id: "admin", global_name: "Admin", username: "admin" },
+      data: { name: "review-key-revoke", options: [{ name: "user", type: 6, value: "u2" }] },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string } };
+    expect(body.data.content).toBe("Run `/review-key-revoke` in the server.");
+    expect(revoke).not.toHaveBeenCalled();
   });
 
   it("still answers an unknown application command with the not-enabled message", async () => {

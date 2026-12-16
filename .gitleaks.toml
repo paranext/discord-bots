@@ -5,6 +5,14 @@ title = "discord-bots gitleaks config"
 [extend]
 useDefault = true
 
+# GitHub's and gitleaks' built-in rules don't know the `prb_` prefix of the
+# per-person keys `/review-key` issues (`adr-self-served-api-keys`).
+[[rules]]
+id = "pr-review-bot-api-key"
+description = "A pr-review-bot API key (prb_ followed by 43 base64url characters)"
+regex = '''prb_[A-Za-z0-9_-]{43}'''
+keywords = ["prb_"]
+
 [[allowlists]]
 description = "RSA private keys generated only for these tests. They sign nothing real and exist so the GitHub App JWT signing path can be exercised."
 condition = "AND"

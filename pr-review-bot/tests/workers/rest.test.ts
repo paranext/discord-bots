@@ -72,6 +72,21 @@ describe("DiscordRest", () => {
     expect(calls[0]!.body).toEqual({ recipient_id: "u1" });
     expect(result).toEqual({ ok: true, value: { id: "dm-1" } });
   });
+
+  it("gets a guild member with a bot-authorized GET", async () => {
+    const calls = stubFetch([{ status: 200, json: { user: { id: "u1", username: "ann" } } }]);
+    const result = await new DiscordRest("tok").getGuildMember("g1", "u1");
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://discord.com/api/v10/guilds/g1/members/u1");
+    expect(calls[0]!.headers.Authorization).toBe("Bot tok");
+    expect(result).toEqual({ ok: true, value: { user: { id: "u1", username: "ann" } } });
+  });
+
+  it("hands back the raw body of an Unknown Member 404 for the caller to parse", async () => {
+    stubFetch([{ status: 404, json: { code: 10007 } }]);
+    const result = await new DiscordRest("tok").getGuildMember("g1", "u1");
+    expect(result).toEqual({ ok: false, status: 404, body: '{"code":10007}' });
+  });
 });
 
 describe("editInteractionResponse", () => {

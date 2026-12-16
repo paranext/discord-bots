@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { config } from "../../config/config.js";
-import { collectValues, parseSubmission, NOTE_MAX_LENGTH, URL_MAX_LENGTH } from "../../src/core/submit.js";
+import {
+  collectValues,
+  parseSubmission,
+  validateSubmission,
+  NOTE_MAX_LENGTH,
+  URL_MAX_LENGTH,
+} from "../../src/core/submit.js";
 
 // The shape Discord sends back for a Label-wrapped modal. The parser walks the
 // tree rather than indexing it, so it survives Discord wrapping fields
@@ -139,6 +145,35 @@ describe("parseSubmission", () => {
     expect(withStray).toEqual(without);
     expect(withStray.ok).toBe(true);
     expect(Object.keys(withStray.values)).toEqual(["url", "urgency", "note"]);
+  });
+});
+
+describe("validateSubmission", () => {
+  it("accepts a plain object with the three field ids", () => {
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "soon", note: "" }, config);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.pr.number).toBe(1);
+  });
+
+  it("treats missing keys as empty strings, like the modal", () => {
+    const result = validateSubmission({}, config);
+    expect(result).toMatchObject({ ok: false, rejection: { reason: "invalid-urgency" } });
+    expect(result.values).toEqual({ url: "", urgency: "", note: "" });
+  });
+
+  it("gives the same result as parseSubmission for the same values", () => {
+    const cases = [
+      submitted(),
+      submitted({ url: "https://github.com/paranext/paranext-core/issues/9" }),
+      submitted({ urgency: "yesterday" }),
+      submitted({ urgency: "blocking" }),
+      submitted({ urgency: "blocking", note: "demo Thursday" }),
+      submitted({ url: "  not a url  ", note: "keep me" }),
+      [],
+    ];
+    for (const c of cases) {
+      expect(validateSubmission(collectValues(c), config)).toEqual(parseSubmission(c, config));
+    }
   });
 });
 

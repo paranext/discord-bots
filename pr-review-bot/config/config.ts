@@ -93,6 +93,18 @@ export const config: Config = {
   immediateDigestRewrite: false,
 };
 
+/**
+ * Per-key fixed window on `POST /review-request`. Every authenticated request
+ * counts, so a leaked key can post at most `perWindow` requests per window
+ * before someone notices and revokes it.
+ *
+ * A constant rather than part of `Config`: it does not depend on env, and the
+ * stores read it directly, so a bad channel secret (which makes `loadConfig`
+ * throw) cannot turn a keyed request, a scanner's unknown key included, into a
+ * 500 instead of a 401.
+ */
+export const API_RATE_LIMIT: { perWindow: number; windowMs: number } = { perWindow: 20, windowMs: HOUR };
+
 /** The Worker bindings `loadConfig` reads. Secrets, not source: channel IDs
  *  are deploy-specific (a fork supplies its own), so none is committed, and
  *  a var would print them in the public deploy log. */
