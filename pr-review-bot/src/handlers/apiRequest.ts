@@ -1,6 +1,7 @@
 import { ConfigError, type Config } from "../../config/config.js";
 import { hashApiKey, isWellFormedApiKey } from "../core/apiKey.js";
 import { apiRejectionMessage } from "../core/render/rejection.js";
+import { displayName } from "../discord/rest.js";
 import { jsonResponse } from "./json.js";
 import { requestReview, type RequestReviewDeps, type RequestOutcome, type Requester } from "./requestReview.js";
 
@@ -20,11 +21,11 @@ export interface ApiRequestDeps extends Omit<RequestReviewDeps, "config"> {
 const UNKNOWN_MEMBER = 10007;
 
 /**
- * Exported so `index.ts` answers a config failure with the same body: by the
- * time anything throws, the caller cannot know whether the record was written,
- * so the message says so rather than inviting a blind retry.
+ * For a throw from `requestReview` itself: the record may already be written,
+ * so the message says so and points at /review-list rather than inviting a
+ * blind retry.
  */
-export const API_INTERNAL_ERROR_MESSAGE =
+const API_INTERNAL_ERROR_MESSAGE =
   "Something went wrong while recording that request, and the bot cannot tell how far it got. The PR may already be tracked; check /review-list before requesting it again.";
 
 /** One text for a missing, malformed and unknown key alike, so the answer never
@@ -47,12 +48,18 @@ export const API_MEMBER_GONE_MESSAGE =
  * posted, so unlike the 500 it is safe to send again; 503 because a later try
  * may succeed once the operator fixes it.
  */
-export const API_NOT_RECORDED_MESSAGE =
+const API_NOT_RECORDED_MESSAGE =
   "Something went wrong before the request was recorded. Nothing was posted; try again later.";
 
 // Every answer from this route is JSON, so a client can always parse it.
 function apiError(message: string, status: number, headers: Record<string, string> = {}): Response {
   return jsonResponse({ result: "error", message }, status, headers);
+}
+
+/** The 405 for any method but POST, in the same JSON shape as every other
+ *  answer from this route. */
+export function apiMethodNotAllowed(): Response {
+  return apiError("Use POST.", 405, { Allow: "POST" });
 }
 
 /**
@@ -62,7 +69,7 @@ function apiError(message: string, status: number, headers: Record<string, strin
  * key is in its headers). A `ConfigError` is skipped because `channelConfig`
  * has already logged it.
  */
-export function apiInternalError(e: unknown): Response {
+function apiInternalError(e: unknown): Response {
   logApiError(e);
   return apiError(API_INTERNAL_ERROR_MESSAGE, 500);
 }
@@ -127,10 +134,8 @@ async function checkMember(userId: string, deps: ApiRequestDeps): Promise<Member
       // them typing in the channel but not the bot posting for them.
       const until = timeoutEnd(member.value.communication_disabled_until, deps.now());
       if (until !== null) return { kind: "timed-out", until };
-      // The same expression as the modal, so one person shows under one name
-      // whichever way they asked. Never the server nickname.
-      const user = member.value.user;
-      return { kind: "member", name: user.global_name ?? user.username };
+      // The same name as the modal gives, whichever way they asked.
+      return { kind: "member", name: displayName(member.value.user) };
     }
     return isUnknownMember(member.status, member.body) ? { kind: "gone" } : { kind: "unknown" };
   } catch {
@@ -145,12 +150,39 @@ type Fields = { url: string; urgency: string; note: string };
  *  characters), but small enough that parsing never eats the CPU budget. */
 export const MAX_BODY_BYTES = 16_384;
 
+/** The body as text, or null once it passes `MAX_BODY_BYTES`. Counts bytes as
+ *  they arrive and stops reading at the cap, so a body sent without a
+ *  `Content-Length` (or with a false one) is never buffered whole. */
+async function readCappedText(request: Request): Promise<string | null> {
+  if (request.body === null) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function readFields(request: Request): Promise<Fields | "too-large" | null> {
-  // The header turns a large body away unread; the length check covers a
-  // body sent without one.
+  // The header turns a large body away unread; the byte count while reading
+  // covers a body sent without one.
   if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY_BYTES) return "too-large";
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return "too-large";
+  const text = await readCappedText(request);
+  if (text === null) return "too-large";
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -192,7 +224,9 @@ type Admitted = { fields: Fields; requester: Requester; config: Config };
  * costs a hash or a store call; the store call counts the request against the
  * key's limit before anything reaches Discord or GitHub; and membership is
  * checked live on every request, so leaving the server ends the key's use even
- * though it was minted while its owner was in, and a timeout pauses it. Never log the header or the key.
+ * though it was minted while its owner was in, and a timeout pauses it.
+ *
+ * Never log the header or the key.
  *
  * A throw before `requestReview` runs is a 503 that says nothing was recorded;
  * only a throw from `requestReview` itself gets the 500 that says it may have.
@@ -210,9 +244,11 @@ export async function handleApiReviewRequest(request: Request, deps: ApiRequestD
   try {
     // Handed to `waitUntil` as well as awaited: if the client hangs up mid-way,
     // the runtime still lets the record and its post finish rather than
-    // cutting the submit off half-done.
+    // cutting the submit off half-done. The `waitUntil` copy swallows a
+    // rejection because the await below already answers and logs it; passing
+    // the bare promise would report the same failure a second time.
     const work = requestReview({ raw: fields, requester, channelId: config.digestChannelId }, { ...deps, config });
-    deps.waitUntil(work);
+    deps.waitUntil(work.catch(() => {}));
     return outcomeResponse(await work, config);
   } catch (e) {
     return apiInternalError(e);

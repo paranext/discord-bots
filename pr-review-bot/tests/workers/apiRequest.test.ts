@@ -387,6 +387,31 @@ describe("handleApiReviewRequest", () => {
     expect(response.status).toBe(413);
   });
 
+  it("413s a body over the cap sent without a Content-Length, without reading all of it", async () => {
+    // A stream body carries no Content-Length, so only the byte count while
+    // reading can turn it away. It never ends: reading it whole would hang.
+    const chunk = new TextEncoder().encode("x".repeat(1024));
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request("https://bot/review-request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body,
+    });
+    expect(request.headers.get("Content-Length")).toBeNull();
+
+    const response = await handleApiReviewRequest(request, deps(store));
+
+    expect(response.status).toBe(413);
+    expect(pulls).toBeLessThan(MAX_BODY_BYTES / chunk.byteLength + 3);
+    expect(githubSpy).not.toHaveBeenCalled();
+  });
+
   it("treats a null note as no note", async () => {
     // Many JSON serializers write an absent optional field as null.
     const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "soon", note: null }), deps(store));

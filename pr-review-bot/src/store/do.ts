@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { config, loadConfig } from "../../config/config.js";
+import { API_RATE_LIMIT, loadConfig } from "../../config/config.js";
 import { DiscordRest, makeDigestPublisher } from "../discord/rest.js";
 import { API_KEYS_STORAGE_KEY, issueKey, migrateApiKeys, revokeKey, revokeUserKey, useKey, type ApiKeyState, type ApiKeyUse } from "./apiKeys.js";
 import { applyCommands, emptyState } from "./apply.js";
@@ -232,12 +232,8 @@ export class RecordsObject extends DurableObject<RecordsObjectEnv> implements St
   }
 
   async useApiKey(hash: string, now: number): Promise<ApiKeyUse> {
-    // The static config, not `this.config`: the rate limit doesn't depend on
-    // env, and `loadConfig` would turn a bad channel secret into a 500 for
-    // every keyed request, a scanner's unknown key included, instead of 401.
-    const limit = config.apiRateLimit;
     return this.withApiKeys(async (keys) => {
-      const used = useKey(keys, hash, now, limit);
+      const used = useKey(keys, hash, now, API_RATE_LIMIT);
       // Only a counted use changes state. An unknown hash (anyone can send
       // one) and a limited one leave it as it was: writing would cost a row
       // write per refusal.

@@ -1,5 +1,5 @@
 import type { Reactor } from "../core/reactions.js";
-import type { DiscordRest, DiscordUser } from "./rest.js";
+import { displayName, type DiscordRest, type DiscordUser } from "./rest.js";
 
 /**
  * Deliberately 25, not Discord's maximum of 100. The 10 ms per-invocation CPU
@@ -40,7 +40,7 @@ function errorCode(body: string): number | null {
 function toReactors(users: DiscordUser[], botUserId: string): Reactor[] {
   return users
     .filter((u) => u.id !== botUserId)
-    .map((u) => ({ id: u.id, name: u.global_name ?? u.username }));
+    .map((u) => ({ id: u.id, name: displayName(u) }));
 }
 
 /**

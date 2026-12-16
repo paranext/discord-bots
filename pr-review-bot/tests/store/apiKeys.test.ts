@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { config } from "../../config/config.js";
+import { API_RATE_LIMIT } from "../../config/config.js";
 import { emptyApiKeys, issueKey, migrateApiKeys, revokeKey, revokeUserKey, useKey } from "../../src/store/apiKeys.js";
 
 const T0 = 1_788_192_000_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const LIMIT = config.apiRateLimit;
+const LIMIT = API_RATE_LIMIT;
 
 describe("api key storage", () => {
   it("issuing again for the same user drops the old hash", () => {
@@ -76,5 +76,9 @@ describe("api key storage", () => {
 
   it("refuses a version it does not understand rather than rewriting it", () => {
     expect(() => migrateApiKeys({ version: 2, byHash: {}, byUser: {} })).toThrow(/version 2/);
+  });
+
+  it("refuses a stored null with the same error rather than a TypeError", () => {
+    expect(() => migrateApiKeys(null)).toThrow(/Stored api keys are at version undefined/);
   });
 });

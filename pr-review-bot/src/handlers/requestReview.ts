@@ -1,7 +1,7 @@
 import type { Config } from "../../config/config.js";
 import type { PrRecord, RequestFields } from "../core/record.js";
 import { renderRequestMessage } from "../core/render/request.js";
-import { NOTE_MAX_LENGTH, validateSubmission, type SubmitRejection, type SubmittedValues } from "../core/submit.js";
+import { validateSubmission, type SubmitRejection, type SubmittedValues } from "../core/submit.js";
 import { prSlug, type ParsedPr } from "../core/urls.js";
 import type { DiscordRest } from "../discord/rest.js";
 import type { CredentialProvider } from "../github/credentials.js";
@@ -98,16 +98,10 @@ export async function requestReview(
     return { kind: "rejected", rejection: { reason: "closed" }, values: parse.values };
   }
 
-  // The modal's own `max_length` bounds a well-behaved client, but the modal is
-  // client-side and this is the trust boundary: a stale interaction re-opened
-  // across a config or code deploy could still carry a longer note. Clamped
-  // here, before it ever reaches the record, so neither the retry stash's
-  // 2 MB Durable Object value nor the digest's per-row render budget can be
-  // blown by one long entry.
   const trimmedNote = parse.values.note.trim();
   const fields: RequestFields = {
     urgency: parse.values.urgency as RequestFields["urgency"],
-    note: trimmedNote === "" ? null : trimmedNote.slice(0, NOTE_MAX_LENGTH),
+    note: trimmedNote === "" ? null : trimmedNote,
     requesterId: who.id,
     requesterName: who.name,
     channelId: input.channelId,

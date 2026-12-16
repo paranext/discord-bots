@@ -1,4 +1,4 @@
-import type { Config } from "../../config/config.js";
+import type { API_RATE_LIMIT } from "../../config/config.js";
 
 /**
  * Keys live under their own Durable Object storage key, never in `StoreState`.
@@ -36,8 +36,11 @@ export function emptyApiKeys(): ApiKeyState {
 }
 
 export function migrateApiKeys(stored: unknown): ApiKeyState {
+  // Only `undefined` means nothing is stored. A stored `null` is a value this
+  // build cannot read, so it is refused below like an unknown version rather
+  // than treated as empty and overwritten.
   if (stored === undefined) return emptyApiKeys();
-  const version = (stored as { version?: unknown }).version;
+  const version = (stored as { version?: unknown } | null)?.version;
   if (version === 1) return stored as ApiKeyState;
   // Same reasoning as `migrateState`'s refusal: an unknown version is a
   // rollback, and rewriting it would destroy what the newer build stored.
@@ -73,7 +76,7 @@ export function useKey(
   state: ApiKeyState,
   hash: string,
   now: number,
-  limit: Config["apiRateLimit"],
+  limit: typeof API_RATE_LIMIT,
 ): { state: ApiKeyState; result: ApiKeyUse } {
   const entry = state.byHash[hash];
   if (entry === undefined) return { state, result: { kind: "unknown" } };

@@ -4,7 +4,7 @@ import { isOpen } from "../core/record.js";
 import { RETRY_PREFIX } from "../core/render/rejection.js";
 import { MODAL_ID } from "../core/submit.js";
 import { CUSTOM_IDS, ephemeral, InteractionType, pong } from "../discord/components.js";
-import type { DiscordRest } from "../discord/rest.js";
+import { displayName, type DiscordRest } from "../discord/rest.js";
 import { verifyDiscordRequest } from "../discord/verify.js";
 import type { CredentialProvider } from "../github/credentials.js";
 import type { Command, CommandResult, Store } from "../store/types.js";
@@ -93,7 +93,7 @@ function notAllowedChannel(config: Config, command: "review-request" | "review-k
 function actor(interaction: Interaction): { id: string; name: string } | null {
   const user = interaction.member?.user ?? interaction.user;
   if (user === undefined) return null;
-  return { id: user.id, name: user.global_name ?? user.username };
+  return { id: user.id, name: displayName(user) };
 }
 
 export async function handleInteraction(request: Request, entry: InteractionEntryDeps): Promise<Response> {
@@ -145,14 +145,14 @@ export async function handleInteraction(request: Request, entry: InteractionEntr
       return json(openRequestModal(request.config));
     }
     if (interaction.data?.name === "review-key") {
-      if (interaction.member === undefined) return json(notInServer());
+      if (interaction.member === undefined) return json(notInServer("review-key"));
       if (!isAllowedChannel(deps.config, interaction.channel_id)) {
         return json(notAllowedChannel(deps.config, "review-key"));
       }
       return json(await handleReviewKey(interaction.member.user, deps));
     }
     if (interaction.data?.name === "review-key-revoke") {
-      if (interaction.member === undefined) return json(ephemeral("Run `/review-key-revoke` in the server."));
+      if (interaction.member === undefined) return json(notInServer("review-key-revoke"));
       const target = interaction.data.options?.find((o) => o.name === "user")?.value;
       return json(
         await handleRevokeKey(interaction.member.permissions, typeof target === "string" ? target : undefined, deps),

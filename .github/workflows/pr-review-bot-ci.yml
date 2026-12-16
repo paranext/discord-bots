@@ -7,6 +7,7 @@ on:
       - "pr-review-bot/**"
       - ".github/workflows/pr-review-bot-*.yml"
       - ".claude-plugin/**"
+      - ".gitleaks.toml"
   push:
     # This repository's default branch is main. Naming a branch that does not
     # exist is silent: the push job simply never runs, so anything that reached
@@ -16,6 +17,7 @@ on:
       - "pr-review-bot/**"
       - ".github/workflows/pr-review-bot-*.yml"
       - ".claude-plugin/**"
+      - ".gitleaks.toml"
 
 permissions:
   contents: read

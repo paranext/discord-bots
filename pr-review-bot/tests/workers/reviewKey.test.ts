@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { config } from "../../config/config.js";
 import { hashApiKey } from "../../src/core/apiKey.js";
 import { EPHEMERAL_FLAG, type InteractionResponse } from "../../src/discord/components.js";
-import { handleReviewKey, README_SETUP_URL } from "../../src/handlers/reviewKey.js";
+import { canManageServer, handleReviewKey, README_SETUP_URL } from "../../src/handlers/reviewKey.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import type { DigestPublisher } from "../../src/store/types.js";
 
@@ -65,5 +65,21 @@ describe("handleReviewKey", () => {
     expect(second).not.toBe(first);
     expect(await store.useApiKey(await hashApiKey(first), NOW)).toEqual({ kind: "unknown" });
     expect(await store.useApiKey(await hashApiKey(second), NOW)).toEqual({ kind: "ok", userId: "u-1" });
+  });
+});
+
+describe("canManageServer", () => {
+  it("allows Manage Server and Administrator", () => {
+    expect(canManageServer("32")).toBe(true);
+    expect(canManageServer("8")).toBe(true);
+  });
+
+  it("refuses missing permissions", () => {
+    expect(canManageServer(undefined)).toBe(false);
+  });
+
+  it("refuses a permissions string that is not a decimal bitfield", () => {
+    expect(canManageServer("not-a-number")).toBe(false);
+    expect(canManageServer("0x20")).toBe(false);
   });
 });

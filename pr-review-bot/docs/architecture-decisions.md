@@ -1181,7 +1181,10 @@ and not inside `StoreState`. Two reasons. `readState()` is `load()`, which
 travel down all of those paths. And each request counts against a rate limit
 (20 per person per fixed hour; a re-issued key inherits the old key's window),
 so a count kept in `StoreState` would re-put the
-whole blob of records and stats on every request. The rule in
+whole blob of records and stats on every request. The window carries across a
+`/review-key` re-issue only: after an admin revoke, or a revoke because the
+member left, the next key starts a fresh window. Accepted, because only an
+admin, or leaving and rejoining the server, can bring that about. The rule in
 `adr-durable-object-schema-version` (a persisted shape carries a version and
 one migration seam) is applied to this key from day one, so it does not ride on
 `CURRENT_SCHEMA_VERSION`. Like `migrateState`, it refuses a version it does not
@@ -1196,7 +1199,7 @@ answer that is not a clear "yes" is not a post. Mapping:
   (`communication_disabled_until` is in the future): then 403, and the key is
   kept, since a timeout ends on its own. The field is in the member object
   this call already fetches, so honouring it costs nothing. The requester's
-  name is `global_name ?? username`, the same expression the modal uses.
+  name is `global_name ?? username` (`displayName`), as the modal uses.
 - 404 whose body has Discord error code **10007 (Unknown Member)**: 403, and
   the key is deleted. **This is the only answer that revokes.**
 - Everything else (404 with 10004 Unknown Guild, 401, 403, 429, a 5xx, a
@@ -1253,11 +1256,24 @@ permissions in it on every request, and this ADR is amended.
   documented gaps: bypass mode is not documented as honouring a hook's `ask`
   (the skill then waits for a yes in chat), a `tool.check` mod can approve
   past the hook, and a command that reads the key without naming it (a script
-  file, `printenv`, a split variable name) gets no prompt from the hook. This
+  file, `printenv`, a split variable name) gets no prompt from the hook, and
+  neither does a command run through any shell-running tool other than the
+  `Bash` and `PowerShell` tools the hook matches. This
   is a prompt, not a server guarantee, so the server still enforces what it can
   (Blocking needs a note, the rate limit).
 - A re-request through the API clears any claim and pings the channel, as the
   modal does, so the skill never retries a POST on its own.
+- `POST /review-request` reaches the store before it knows whether a key is
+  real: any well-formed key costs one `useApiKey` call on the single
+  `RecordsObject`, inside `blockConcurrencyWhile`. Unknown keys are not counted
+  against any limit and nothing limits by IP, so a script sending random keys
+  spends Durable Object requests and briefly holds the object that also serves
+  ticks and `/interactions`. Accepted: an unknown key writes nothing, the read
+  is served from the object's in-memory cache after the first, and a flood of
+  any route already spends the Worker's own request quota. If it is ever
+  abused, the fix is a per-IP rate limit (a Workers Rate Limiting binding keyed
+  on `CF-Connecting-IP`) in front of the key check, so refusals never reach the
+  object.
 
 **Secret scanning.** GitHub's built-in scanner does not recognise the `prb_`
 prefix. CI runs gitleaks with `.gitleaks.toml`, which now has a rule

@@ -18,9 +18,14 @@ export interface ReviewKeyDeps {
 
 /** A DM carries `user` and no `member`. A key minted there would belong to
  *  whoever opened the DM with no proof they are in the server, so the caller
- *  honours the command only from the guild and hands over the member's user. */
-export function notInServer(): InteractionResponse {
-  return ephemeral("Run `/review-key` in the server, in a review channel.");
+ *  honours the key commands only from the guild and hands over the member's
+ *  user. `/review-key` also names the review channels it is limited to. */
+export function notInServer(command: "review-key" | "review-key-revoke"): InteractionResponse {
+  return ephemeral(
+    command === "review-key"
+      ? "Run `/review-key` in the server, in a review channel."
+      : "Run `/review-key-revoke` in the server.",
+  );
 }
 
 /**
@@ -52,7 +57,8 @@ const MANAGE_GUILD = 1n << 5n;
 const ADMINISTRATOR = 1n << 3n;
 
 /** True when the interaction's `member.permissions` (a decimal bitfield
- *  string) includes Manage Server. Anything unreadable is false. */
+ *  string) includes Manage Server or Administrator. Anything unreadable is
+ *  false. */
 export function canManageServer(permissions: string | undefined): boolean {
   if (permissions === undefined || !/^\d+$/.test(permissions)) return false;
   const bits = BigInt(permissions);
@@ -83,7 +89,7 @@ export async function handleRevokeKey(
   if (!revoked) return ephemeral(`<@${targetUserId}> has no key. Nothing changed.`);
   return ephemeral(
     `Revoked <@${targetUserId}>'s key. Their review requests from Claude Code stop now. ` +
-      "They can get a new key with `/review-key` while they can still use it in a review channel, " +
+      "They can still get a new key by running `/review-key` in a review channel, " +
       "so to keep them out, also remove their access to the review channels.",
   );
 }

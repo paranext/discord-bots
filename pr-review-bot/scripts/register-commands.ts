@@ -27,7 +27,7 @@ const REVIEW_REQUEST = {
 
 const REVIEW_KEY = {
   name: "review-key",
-  description: "Get a key for requesting reviews from Claude Code, privately",
+  description: "Privately get your key for requesting reviews from Claude Code",
   type: 1,
 };
 

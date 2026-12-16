@@ -52,10 +52,6 @@ export interface Config {
   };
   /** Off because the free plan's CPU budget can't fit an inline rewrite; the next tick renders. */
   immediateDigestRewrite: boolean;
-  /** Per-key fixed window on `POST /review-request`. Every authenticated
-   *  request counts, so a leaked key can post at most `perWindow` requests per
-   *  window before someone notices and revokes it. */
-  apiRateLimit: { perWindow: number; windowMs: number };
 }
 
 /**
@@ -95,8 +91,19 @@ export const config: Config = {
   dailyPostTimeZone: "America/Chicago",
   budgets: { purgePerTick: 50, reactionReadsPerTick: 10, retryStashEntries: 50 },
   immediateDigestRewrite: false,
-  apiRateLimit: { perWindow: 20, windowMs: HOUR },
 };
+
+/**
+ * Per-key fixed window on `POST /review-request`. Every authenticated request
+ * counts, so a leaked key can post at most `perWindow` requests per window
+ * before someone notices and revokes it.
+ *
+ * A constant rather than part of `Config`: it does not depend on env, and the
+ * stores read it directly, so a bad channel secret (which makes `loadConfig`
+ * throw) cannot turn a keyed request, a scanner's unknown key included, into a
+ * 500 instead of a 401.
+ */
+export const API_RATE_LIMIT: { perWindow: number; windowMs: number } = { perWindow: 20, windowMs: HOUR };
 
 /** The Worker bindings `loadConfig` reads. Secrets, not source: channel IDs
  *  are deploy-specific (a fork supplies its own), so none is committed, and

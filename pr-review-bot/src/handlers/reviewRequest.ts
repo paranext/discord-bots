@@ -8,6 +8,7 @@ import {
   SUPPRESS_EMBEDS_FLAG,
   type InteractionResponse,
 } from "../discord/components.js";
+import { displayName } from "../discord/rest.js";
 import { buildRequestModal } from "./modal.js";
 import { requestReview, type RequestDeps, type RequestOutcome } from "./requestReview.js";
 
@@ -22,7 +23,7 @@ interface SubmitInteraction {
 
 function actorOf(i: SubmitInteraction): { id: string; name: string } | null {
   const user = i.member?.user ?? i.user;
-  return user === undefined ? null : { id: user.id, name: user.global_name ?? user.username };
+  return user === undefined ? null : { id: user.id, name: displayName(user) };
 }
 
 /**
@@ -124,18 +125,19 @@ async function reject(
   // why the key it renders with is assigned inside the same guard rather than
   // tested twice. `requestReview` rejects an offline-invalid submission BEFORE it
   // throws on a missing actor, so an interaction carrying neither `member` nor
-  // `user` reaches here: it used to render a live-looking "Fix and retry" backed
-  // by nothing, whose only outcome was "that form has expired" for a form that
-  // never existed.
+  // `user` reaches here. Without the guard it would render a live-looking "Fix
+  // and retry" backed by nothing, whose only outcome is "that form has expired"
+  // for a form that never existed.
   let stashKey: string | null = null;
 
   if (key !== null && userId !== null) {
     // Guarded because the stash is a CONVENIENCE and the rejection is the
-    // answer. A throw here used to escape `reject` into `finishSubmit`'s catch,
-    // which replaced a precise, offline-decided "that link is not a pull
-    // request" with "the PR may already be tracked" — false, since nothing was
-    // recorded, and it hides the one thing the user needs to know. Falling
-    // through with `stashKey = null` costs them the prefill, not the answer.
+    // answer. Unguarded, a throw here would escape `reject` into
+    // `finishSubmit`'s catch, which replaces a precise, offline-decided "that
+    // link is not a pull request" with "the PR may already be tracked" — false,
+    // since nothing was recorded, and it hides the one thing the user needs to
+    // know. Falling through with `stashKey = null` costs them the prefill, not
+    // the answer.
     try {
       await deps.store.apply(
         [{

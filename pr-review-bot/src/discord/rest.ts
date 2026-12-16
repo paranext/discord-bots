@@ -16,6 +16,13 @@ export interface DiscordUser {
   global_name?: string | null;
 }
 
+/** The name the bot shows for a person: their display name, else their
+ *  username. Never the server nickname, so one person shows under one name
+ *  wherever the bot names them. */
+export function displayName(user: Pick<DiscordUser, "username" | "global_name">): string {
+  return user.global_name ?? user.username;
+}
+
 /** The fields of Discord's guild member object that the bot reads. */
 export interface DiscordGuildMember {
   user: DiscordUser;

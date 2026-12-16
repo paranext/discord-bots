@@ -88,6 +88,9 @@ checked against its documentation on 2026-11-13, not from this bot:
   text contains `PR_REVIEW_BOT_KEY`. A command that reads the key some other
   way (a script file, `printenv`, a variable name built from pieces) gets no
   prompt from the hook, which is why the skill sends only the one `curl` shape.
+- *A tool other than Bash or PowerShell:* the hook matches only those two. A
+  command run through any other tool that can run shell commands gets no
+  prompt from the hook and follows your normal permission rules.
 
 The server enforces what it can regardless (Blocking needs a note, the hourly
 limit, the same checks as the modal), but the approval itself is a prompt, not

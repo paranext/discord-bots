@@ -277,9 +277,8 @@ to fetch a package nothing here declares.)
 This registers `/review-key`, `/review-key-revoke`, `/review-list`,
 `/review-request` and `/review-stats`; there is no flag. When a release adds a command
 (`/review-stats` was added with schema v7, `/review-key` with review requests
-from Claude Code), the next deploy registers it; no manual step. If a
-deployment predates `/review-key`, re-run the command above (or the Deploy
-workflow) once so it appears in Discord. `/review-key` is gated on the same
+from Claude Code), the next deploy registers it; no manual step.
+`/review-key` is gated on the same
 review channels as `/review-request` (`REVIEW_CHANNEL_IDS`). `/review-key-revoke`
 is visible only to members with Manage Server, in any channel.
 

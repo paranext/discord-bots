@@ -40,10 +40,10 @@ export const NOTE_MAX_LENGTH = 500;
 /**
  * Every way a submission can be turned down, offline and online alike.
  *
- * The last four are produced by the handler after the GitHub fetch rather than
- * by `parseSubmission`. They live in the same union so ONE renderer covers every
- * rejection — a second rejection renderer is how two rejection paths come to
- * disagree about whether they carry a retry button.
+ * The first four come from `validateSubmission`'s offline checks; the last four
+ * from `requestReview`, after the GitHub fetch. They live in the same union so
+ * ONE renderer covers every rejection — a second rejection renderer is how two
+ * rejection paths come to disagree about whether they carry a retry button.
  */
 export type SubmitRejection =
   | { reason: "not-a-pr"; detail: ParseFailure }

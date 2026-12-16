@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { config } from "../../config/config.js";
+import { API_RATE_LIMIT } from "../../config/config.js";
 import { RecordsObject, type RecordsObjectEnv } from "../../src/store/do.js";
 import { API_KEYS_STORAGE_KEY } from "../../src/store/apiKeys.js";
 import { recordId } from "../../src/core/record.js";
@@ -129,7 +129,7 @@ describe("RecordsObject", () => {
     // A 429 changes nothing; writing it anyway costs a row-write per refusal.
     const stub = env.RECORDS.get(env.RECORDS.idFromName("test-api-keys-limited"));
     await stub.issueApiKey("u1", "h1", T0);
-    for (let i = 0; i < config.apiRateLimit.perWindow; i++) await stub.useApiKey("h1", T0);
+    for (let i = 0; i < API_RATE_LIMIT.perWindow; i++) await stub.useApiKey("h1", T0);
     await runInDurableObject(stub, async (_instance: unknown, doState: DurableObjectState) => {
       const before = await doState.storage.get(API_KEYS_STORAGE_KEY);
       const put = vi.spyOn(doState.storage, "put");

@@ -508,7 +508,7 @@ describe("handleInteraction — /review-request routing", () => {
     const body = (await response.json()) as { data: { content: string; flags: number } };
     expect(body.data.content).toBe(
       "Revoked <@u2>'s key. Their review requests from Claude Code stop now. " +
-        "They can get a new key with `/review-key` while they can still use it in a review channel, " +
+        "They can still get a new key by running `/review-key` in a review channel, " +
         "so to keep them out, also remove their access to the review channels.",
     );
     expect(body.data.flags & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
@@ -539,6 +539,24 @@ describe("handleInteraction — /review-request routing", () => {
     const response = await handleInteraction(revokeRequest("32", "u3"), deps(store));
     const body = (await response.json()) as { data: { content: string } };
     expect(body.data.content).toBe("<@u3> has no key. Nothing changed.");
+  });
+
+  it("asks for a member when /review-key-revoke names none, revoking nothing", async () => {
+    const { store } = makeStore([]);
+    const revoke = vi.spyOn(store, "revokeUserApiKey");
+    const request = rawRequest({
+      type: 2,
+      id: "c-7",
+      token: "tok",
+      channel_id: "some-other-channel",
+      member: { user: { id: "admin", global_name: "Admin", username: "admin" }, permissions: "32" },
+      data: { name: "review-key-revoke" },
+    });
+    const response = await handleInteraction(request, deps(store));
+    const body = (await response.json()) as { data: { content: string; flags: number } };
+    expect(body.data.content).toBe("Name the member whose key to revoke.");
+    expect(body.data.flags & EPHEMERAL_FLAG).toBe(EPHEMERAL_FLAG);
+    expect(revoke).not.toHaveBeenCalled();
   });
 
   it("turns away /review-key-revoke from a DM", async () => {
