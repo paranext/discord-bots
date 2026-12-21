@@ -42,7 +42,7 @@ export function urgencyFor(record: PrRecord, config: Config): UrgencyLevel | nul
   return urgencyLevel(record.urgency, config);
 }
 
-/** `"🔥 Blocking"`, or `"Soon"` for a level with no emoji. `bold` wraps the
+/** `"🔥 Blocking"` for a level with an emoji, or `"In cycle"` for one without. `bold` wraps the
  *  label only, so the emoji is never inside the markdown. */
 export function urgencyText(level: UrgencyLevel, options: { bold?: boolean } = {}): string {
   const label = options.bold === true ? `**${level.label}**` : level.label;

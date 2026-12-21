@@ -21,6 +21,16 @@ repo the bot can read. The bot posts a consistent request message and adds
 the PR to the list right away. Running the command again on a PR already on
 the list updates that entry instead of adding a second one.
 
+The urgency says what is waiting on the review, using the words of our Shape
+Up cycles. The list is sorted in this order:
+
+- **Blocking**: drop what you're doing. Something concrete is stuck until this
+  is reviewed. Needs a note saying what is blocked; the note shows under the
+  row in the list.
+- **In cycle**: this cycle's work is waiting on it.
+- **Cool-down**: side work that no cycle depends on. It is still expected to
+  be reviewed within the week, not saved for the next cool-down.
+
 **A pasted link on its own is not tracked.** The bot doesn't read channel
 messages, so a PR link posted without the command never reaches the list.
 
@@ -64,7 +74,7 @@ One-time setup:
 
 **The approval prompt.** The plugin's hook raises Claude Code's permission
 prompt for the `curl` that sends the request. It shows the one-line summary
-(`Requesting review: <title> · Soon · "<note>"`) as the description, the full
+(`Requesting review: <title> · In cycle · "<note>"`) as the description, the full
 command including the JSON body, and a reason saying it sends a review request
 to the team's channel, labelled with the plugin's name. Approving it is the yes.
 Re-requesting a PR already on the list clears any reviewer's claim and pings the
