@@ -1,6 +1,7 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { API_RATE_LIMIT } from "../../config/config.js";
+import { API_RATE_LIMIT, config as baseConfig } from "../../config/config.js";
+import { buildRequestModal } from "../../src/handlers/modal.js";
 import { RecordsObject, type RecordsObjectEnv } from "../../src/store/do.js";
 import { API_KEYS_STORAGE_KEY } from "../../src/store/apiKeys.js";
 import { recordId } from "../../src/core/record.js";
@@ -911,7 +912,7 @@ describe("RecordsObject", () => {
     expect(record.note).toBe("keep me");
     expect(migrated.meta.retryStash["i-1"]).toEqual({
       userId: "u1",
-      values: { url: "https://x", urgency: "soon", note: "n" },
+      values: { url: "https://x", urgency: "inCycle", note: "n" },
       expiresAt: 1_756_000_000_000,
     });
     expect(migrated.meta.digestBodyVersion).toBe(7);
@@ -951,7 +952,7 @@ describe("RecordsObject", () => {
     expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect((migrated.meta as { prdCache?: unknown }).prdCache).toBeNull();
     expect("prdThreadId" in migrated.records["paranext/paranext-core#4"]!).toBe(false);
-    expect(migrated.meta.retryStash["i-1"]!.values).toEqual({ url: "https://x", urgency: "soon", note: "n" });
+    expect(migrated.meta.retryStash["i-1"]!.values).toEqual({ url: "https://x", urgency: "inCycle", note: "n" });
   });
 
   it("leaves prdCache absent on version 5 state that never had it", () => {
@@ -982,7 +983,7 @@ describe("RecordsObject", () => {
     const migrated = migrateState(v6 as never);
 
     expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+    expect(CURRENT_SCHEMA_VERSION).toBe(9);
     expect(migrated.records["paranext/paranext-core/5"]).toEqual({ ...v6Record, ...OPEN_AT_DEPLOY, team: null });
     expect(migrated.stats).toEqual(emptyStats());
     // v7 adds sinceWeek unset: the first fold after deploy decides it.
@@ -1017,7 +1018,8 @@ describe("RecordsObject", () => {
     expect(migrated.records["paranext/paranext-core/6"]).toEqual({ ...record, note: "keep me", team: null });
     expect(migrated.meta.retryStash["i-1"]).toEqual({
       userId: "u1",
-      values: { url: "https://x", urgency: "soon", note: "n" },
+      // Renamed by the later 8 → 9 step as the chain walks on.
+      values: { url: "https://x", urgency: "inCycle", note: "n" },
       expiresAt: 1_756_000_000_000,
     });
   });
@@ -1134,7 +1136,78 @@ describe("RecordsObject", () => {
     expect((migrated.meta as { scanBackfill?: unknown }).scanBackfill).toEqual({});
   });
 
-  it("returns already-clean version 8 state without copying it", () => {
+  it("migrates version 8 state to 9, renaming soon and thisWeek on records and stashed retries, and nothing else", () => {
+    const base = testRecord({
+      pr: { owner: "paranext", repo: "paranext-core", number: 1 },
+      channelId: "c",
+      messageId: "m",
+      messageTimestamp: 1_756_000_000_000,
+      title: "PT-1",
+      prAuthorLogin: "jolie",
+      isDraft: false,
+    });
+    const at = (number: number, urgency: string | null) => ({ ...base, number, urgency, team: null, note: `note ${number}` });
+    const v8 = {
+      schemaVersion: 8,
+      records: {
+        "paranext/paranext-core/1": at(1, "soon"),
+        "paranext/paranext-core/2": at(2, "thisWeek"),
+        "paranext/paranext-core/3": at(3, "blocking"),
+        "paranext/paranext-core/4": at(4, null),
+      },
+      meta: {
+        ...emptyState().meta,
+        scanCursors: {},
+        scanBackfill: {},
+        retryStash: { "i-1": { userId: "u1", values: { url: "https://x", urgency: "thisWeek", note: "n" }, expiresAt: 1 } },
+      },
+      stats: emptyStats(),
+    };
+
+    const migrated = migrateState(v8 as never);
+
+    expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(migrated.records["paranext/paranext-core/1"]).toEqual(at(1, "inCycle"));
+    expect(migrated.records["paranext/paranext-core/2"]).toEqual(at(2, "coolDown"));
+    expect(migrated.records["paranext/paranext-core/3"]).toEqual(at(3, "blocking"));
+    expect(migrated.records["paranext/paranext-core/4"]).toEqual(at(4, null));
+    expect(migrated.meta.retryStash["i-1"]).toEqual({
+      userId: "u1",
+      values: { url: "https://x", urgency: "coolDown", note: "n" },
+      expiresAt: 1,
+    });
+    // The reopened "Fix and retry" form preselects the renamed level.
+    const options = (buildRequestModal(baseConfig, migrated.meta.retryStash["i-1"]!.values).data?.components as {
+      component: { custom_id: string; options?: { value: string; default?: boolean }[] };
+    }[]).find((c) => c.component.custom_id === "urgency")!.component.options!;
+    expect(options.find((o) => o.default === true)?.value).toBe("coolDown");
+  });
+
+  it("renames a retired urgency key an old build wrote back after the migration, on the next load", () => {
+    // Mid-rollout, an old-build Worker can still send `soon` to the new
+    // Durable Object, which saves it into state already labelled 9.
+    const record = testRecord({
+      pr: { owner: "paranext", repo: "paranext-core", number: 8 },
+      channelId: "c",
+      messageId: "m",
+      messageTimestamp: 1_756_000_000_000,
+      title: "PT-8",
+      prAuthorLogin: "jolie",
+      isDraft: false,
+    });
+    const v9 = {
+      schemaVersion: 9,
+      records: { "paranext/paranext-core/8": { ...record, team: null, urgency: "soon" } },
+      meta: { ...emptyState().meta, scanCursors: {}, scanBackfill: {} },
+      stats: emptyStats(),
+    };
+
+    const migrated = migrateState(v9 as never);
+
+    expect(migrated.records["paranext/paranext-core/8"]!.urgency).toBe("inCycle");
+  });
+
+  it("returns already-clean version 9 state without copying it", () => {
     const record = testRecord({
       pr: { owner: "paranext", repo: "paranext-core", number: 1 },
       channelId: "c",
@@ -1144,10 +1217,10 @@ describe("RecordsObject", () => {
       prAuthorLogin: "jolie",
       isDraft: false,
     });
-    // The 7 -> 8 step rebuilds every record, so only state already at 8 —
-    // whose records carry the `team: null` tombstone — can come through uncopied.
+    // Only state already at 9, with no retired urgency key and records carrying
+    // the `team: null` tombstone, can come through uncopied.
     const v8 = {
-      schemaVersion: 8,
+      schemaVersion: 9,
       records: { "paranext/paranext-core/1": { ...record, team: null } },
       meta: { ...emptyState().meta, scanCursors: {}, scanBackfill: {} },
       stats: emptyStats(),
