@@ -112,7 +112,7 @@ function deps(store: MemoryStore, over: Partial<ApiRequestDeps> = {}): ApiReques
   };
 }
 
-function post(key: string | null, body: unknown = { url: URL_OK, urgency: "soon" }): Request {
+function post(key: string | null, body: unknown = { url: URL_OK, urgency: "inCycle" }): Request {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (key !== null) headers.Authorization = `Bearer ${key}`;
   return new Request("https://bot/review-request", {
@@ -184,7 +184,7 @@ describe("handleApiReviewRequest", () => {
       new Request("https://bot/review-request", {
         method: "POST",
         headers: { Authorization: `bearer ${key}` },
-        body: JSON.stringify({ url: URL_OK, urgency: "soon" }),
+        body: JSON.stringify({ url: URL_OK, urgency: "inCycle" }),
       }),
       deps(store),
     );
@@ -350,8 +350,8 @@ describe("handleApiReviewRequest", () => {
       "null",
       "[]",
       { url: URL_OK },
-      { url: 9, urgency: "soon" },
-      { url: URL_OK, urgency: "soon", note: 3 },
+      { url: 9, urgency: "inCycle" },
+      { url: URL_OK, urgency: "inCycle", note: 3 },
     ]) {
       const response = await handleApiReviewRequest(post(key, body), deps(store));
       expect(response.status).toBe(400);
@@ -364,7 +364,7 @@ describe("handleApiReviewRequest", () => {
   });
 
   it("413s a body over the cap without parsing it or calling GitHub", async () => {
-    const big = { url: URL_OK, urgency: "soon", note: "x".repeat(MAX_BODY_BYTES) };
+    const big = { url: URL_OK, urgency: "inCycle", note: "x".repeat(MAX_BODY_BYTES) };
     const response = await handleApiReviewRequest(post(key, big), deps(store));
 
     expect(response.status).toBe(413);
@@ -414,7 +414,7 @@ describe("handleApiReviewRequest", () => {
 
   it("treats a null note as no note", async () => {
     // Many JSON serializers write an absent optional field as null.
-    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "soon", note: null }), deps(store));
+    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "inCycle", note: null }), deps(store));
 
     expect(response.status).toBe(201);
     expect((await store.readState()).records[SLUG]?.note).toBeNull();
@@ -422,7 +422,7 @@ describe("handleApiReviewRequest", () => {
 
   it("stores a note with quotes, dollar, backslash and newline exactly", async () => {
     const note = `don't "merge" $HOME \\ yet\nsee #12`;
-    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "soon", note }), deps(store));
+    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "inCycle", note }), deps(store));
 
     expect(response.status).toBe(201);
     expect((await store.readState()).records[SLUG]?.note).toBe(note.trim());

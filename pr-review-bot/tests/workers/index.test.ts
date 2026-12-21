@@ -84,7 +84,7 @@ async function seedOpenRecord(owner: string, repo: string, number: number): Prom
     [{ kind: "upsertRequest",
        pr: { owner, repo, number },
        at: Date.now() - 3_600_000,
-       fields: { urgency: "soon", note: "", requesterId: "u0", requesterName: "Jolie", channelId: "chan", messageId: "msg" },
+       fields: { urgency: "inCycle", note: "", requesterId: "u0", requesterName: "Jolie", channelId: "chan", messageId: "msg" },
        title: `${repo}#${number}`, prAuthorLogin: "someone-else", isDraft: false }],
     { now: Date.now(), rerender: false },
   );
@@ -246,7 +246,7 @@ describe("fetch", () => {
         new Request("https://bot/review-request", {
           method: "POST",
           headers: { Authorization: `Bearer ${key}` },
-          body: JSON.stringify({ url: "https://github.com/paranext/paranext-core/pull/9", urgency: "soon" }),
+          body: JSON.stringify({ url: "https://github.com/paranext/paranext-core/pull/9", urgency: "inCycle" }),
         }),
         broken,
         fetchCtx(),

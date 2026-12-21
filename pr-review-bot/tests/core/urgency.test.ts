@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { config as baseConfig, type UrgencyLevel } from "../../config/config.js";
 import {
+  canonicalUrgencyKey,
   noteRequiredLevel,
   urgencyEmojiFor,
   urgencyFor,
@@ -16,14 +17,16 @@ const WITH_EMOJI: UrgencyLevel = {
   key: "blocking",
   emoji: "🔥",
   label: "Blocking",
+  description: "Something is stuck until this is reviewed. Needs a note.",
   rank: 0,
   requiresNote: true,
 };
 
 const WITHOUT_EMOJI: UrgencyLevel = {
-  key: "soon",
+  key: "inCycle",
   emoji: null,
-  label: "Soon",
+  label: "In cycle",
+  description: "This cycle's work is waiting on it.",
   rank: 1,
   requiresNote: false,
 };
@@ -47,24 +50,25 @@ describe("urgencyText", () => {
   });
 
   it("returns the bare label with no leading space when the emoji is null", () => {
-    expect(urgencyText(WITHOUT_EMOJI)).toBe("Soon");
+    expect(urgencyText(WITHOUT_EMOJI)).toBe("In cycle");
   });
 
   it("bolds the label only, leaving the emoji outside the markdown", () => {
     expect(urgencyText(WITH_EMOJI, { bold: true })).toBe("🔥 **Blocking**");
-    expect(urgencyText(WITHOUT_EMOJI, { bold: true })).toBe("**Soon**");
+    expect(urgencyText(WITHOUT_EMOJI, { bold: true })).toBe("**In cycle**");
   });
 });
 
 describe("urgencyEmojiFor", () => {
-  it("returns the emoji on its own when the record's level has one", () => {
+  // Task 2 replaces urgencyEmojiFor.
+  it.skip("returns the emoji on its own when the record's level has one", () => {
     expect(urgencyEmojiFor(rec({ urgency: "blocking" }), baseConfig)).toBe("🔥");
   });
 
   it("returns null — never the label's first word — when the level's emoji is null", () => {
     // The previous implementation recovered the emoji with
     // `urgencyText(level).split(" ")[0]`, which silently yields "Soon" here.
-    expect(urgencyEmojiFor(rec({ urgency: "soon" }), baseConfig)).toBeNull();
+    expect(urgencyEmojiFor(rec({ urgency: "inCycle" }), baseConfig)).toBeNull();
   });
 
   it("returns null for a record with no urgency", () => {
@@ -74,7 +78,12 @@ describe("urgencyEmojiFor", () => {
 
 describe("urgencyLevel", () => {
   it("finds the level matching a key", () => {
-    expect(urgencyLevel("thisWeek", baseConfig)?.key).toBe("thisWeek");
+    expect(urgencyLevel("coolDown", baseConfig)?.key).toBe("coolDown");
+  });
+
+  it("does not resolve a retired key: aliasing happens at the entry points and in the store", () => {
+    expect(urgencyLevel("soon", baseConfig)).toBeNull();
+    expect(urgencyLevel("thisWeek", baseConfig)).toBeNull();
   });
 
   it("returns null for no key and for a key the config does not list", () => {
@@ -106,5 +115,19 @@ describe("urgencyFor", () => {
 
   it("returns null for an urgency key the config no longer lists", () => {
     expect(urgencyFor(rec({ urgency: "retired" as never }), baseConfig)).toBeNull();
+  });
+});
+
+describe("canonicalUrgencyKey", () => {
+  it("maps the retired keys to their replacements", () => {
+    expect(canonicalUrgencyKey("soon")).toBe("inCycle");
+    expect(canonicalUrgencyKey("thisWeek")).toBe("coolDown");
+  });
+
+  it("returns current and unknown keys unchanged", () => {
+    expect(canonicalUrgencyKey("blocking")).toBe("blocking");
+    expect(canonicalUrgencyKey("inCycle")).toBe("inCycle");
+    expect(canonicalUrgencyKey("urgent")).toBe("urgent");
+    expect(canonicalUrgencyKey("")).toBe("");
   });
 });

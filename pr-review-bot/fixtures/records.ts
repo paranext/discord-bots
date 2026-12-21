@@ -45,7 +45,7 @@ export function testRecord(input: TestRecordInput, overrides: Partial<PrRecord> 
     // Placeholders for the required fields, nulled below: a real request
     // always has them, and `RequestFields` says so.
     fields: {
-      urgency: "soon",
+      urgency: "inCycle",
       note: null,
       requesterId: "",
       requesterName: "",
@@ -101,17 +101,17 @@ export function make(input: MakeInput): PrRecord {
 
 const ordinaryDay: PrRecord[] = [
   make({ repo: "example-extension", number: 177, title: "PT-9001 P10 backend progress events", urgency: "blocking", ageMs: 3 * DAY, note: "needs a P10 build before Thursday's demo" }),
-  make({ repo: "paranext-core", number: 2701, title: "PT-9002 Toolbar progress indicator", urgency: "soon", ageMs: 6 * HOUR }),
-  make({ repo: "paranext-core", number: 2695, title: "PT-9003 Internet Settings UI Enhancements", urgency: "thisWeek", ageMs: 8 * DAY, isDraft: true }),
+  make({ repo: "paranext-core", number: 2701, title: "PT-9002 Toolbar progress indicator", urgency: "inCycle", ageMs: 6 * HOUR }),
+  make({ repo: "paranext-core", number: 2695, title: "PT-9003 Internet Settings UI Enhancements", urgency: "coolDown", ageMs: 8 * DAY, isDraft: true }),
   make({ repo: "paranext-core", number: 3408, title: "PT-9009 Normalize whitespace in search input", urgency: "blocking", ageMs: 2 * DAY, claimedByName: "Katherine" }),
-  make({ repo: "paranext-core", number: 4325, title: "PT-9004 Unsaved changes badge", urgency: "soon", ageMs: 1 * DAY, claimedByName: "Ira" }),
+  make({ repo: "paranext-core", number: 4325, title: "PT-9004 Unsaved changes badge", urgency: "inCycle", ageMs: 1 * DAY, claimedByName: "Ira" }),
 ];
 
 const notSyncing: PrRecord[] = [
-  make({ repo: "paranext-core", number: 2701, title: "PT-9002 Toolbar progress indicator", urgency: "soon", ageMs: 6 * HOUR, syncPaused: true }),
-  make({ repo: "paranext-core", number: 2688, title: "PT-9006 Theme preference import", urgency: "thisWeek", ageMs: 4 * DAY, lastClaimedByName: "Ira" }),
-  resolveRecord(make({ repo: "paranext-core", number: 2690, title: "PT-9007 Footnote caller spacing", urgency: "soon", ageMs: 5 * DAY }), FIXTURE_NOW - 10 * MINUTE, "review by Katherine"),
-  resolveRecord(make({ repo: "example-extension", number: 88, title: "PT-9008 Retry banner wording", urgency: "soon", ageMs: 2 * DAY }), FIXTURE_NOW - 25 * MINUTE, "cleared by Jolie"),
+  make({ repo: "paranext-core", number: 2701, title: "PT-9002 Toolbar progress indicator", urgency: "inCycle", ageMs: 6 * HOUR, syncPaused: true }),
+  make({ repo: "paranext-core", number: 2688, title: "PT-9006 Theme preference import", urgency: "coolDown", ageMs: 4 * DAY, lastClaimedByName: "Ira" }),
+  resolveRecord(make({ repo: "paranext-core", number: 2690, title: "PT-9007 Footnote caller spacing", urgency: "inCycle", ageMs: 5 * DAY }), FIXTURE_NOW - 10 * MINUTE, "review by Katherine"),
+  resolveRecord(make({ repo: "example-extension", number: 88, title: "PT-9008 Retry banner wording", urgency: "inCycle", ageMs: 2 * DAY }), FIXTURE_NOW - 25 * MINUTE, "cleared by Jolie"),
 ];
 
 const atCapacity: PrRecord[] = Array.from({ length: 31 }, (_, i) =>
@@ -119,7 +119,7 @@ const atCapacity: PrRecord[] = Array.from({ length: 31 }, (_, i) =>
     repo: "paranext-core",
     number: 2600 + i,
     title: `PT-${9100 + i} A change with a realistically long descriptive title`,
-    urgency: i === 30 ? "blocking" : "thisWeek",
+    urgency: i === 30 ? "blocking" : "coolDown",
     ageMs: i === 30 ? 90 * MINUTE : (31 - i) * DAY,
     note: i === 30 ? "blocks the release branch cut" : null,
   }),

@@ -14,7 +14,7 @@ import {
 function submitted(over: Partial<Record<string, string>> = {}) {
   const values = {
     url: "https://github.com/paranext/paranext-core/pull/9",
-    urgency: "soon",
+    urgency: "inCycle",
     note: "",
     ...over,
   };
@@ -27,7 +27,7 @@ function submitted(over: Partial<Record<string, string>> = {}) {
 
 describe("collectValues", () => {
   it("walks the tree, reading both text `value` and select `values`", () => {
-    expect(collectValues(submitted())).toMatchObject({ url: expect.any(String), urgency: "soon" });
+    expect(collectValues(submitted())).toMatchObject({ url: expect.any(String), urgency: "inCycle" });
   });
 
   it("reads an action-row-wrapped payload identically", () => {
@@ -150,7 +150,7 @@ describe("parseSubmission", () => {
 
 describe("validateSubmission", () => {
   it("accepts a plain object with the three field ids", () => {
-    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "soon", note: "" }, config);
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "inCycle", note: "" }, config);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.pr.number).toBe(1);
   });

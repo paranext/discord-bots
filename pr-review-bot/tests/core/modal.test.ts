@@ -90,6 +90,7 @@ describe("buildRequestModal", () => {
           key: "blocking",
           emoji: "🔥",
           label: "L".repeat(400),
+          description: "D".repeat(400),
           rank: 0,
           requiresNote: true,
         },
@@ -97,7 +98,7 @@ describe("buildRequestModal", () => {
     };
     const modal = buildRequestModal(longConfig, {
       url: "u".repeat(5000),
-      urgency: "soon",
+      urgency: "inCycle",
       note: "x".repeat(5000),
     });
 
@@ -136,7 +137,7 @@ describe("buildRequestModal", () => {
 describe("buildRequestModal — urgency option labels", () => {
   const noEmoji: Config = {
     ...config,
-    urgencies: config.urgencies.map((u) => (u.key === "soon" ? { ...u, emoji: null } : u)),
+    urgencies: config.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
   function urgencyOptions(cfg: Config) {
@@ -147,7 +148,7 @@ describe("buildRequestModal — urgency option labels", () => {
   }
 
   it("labels a no-emoji level with its bare label, with no leading space", () => {
-    expect(urgencyOptions(noEmoji).find((o) => o.value === "soon")?.label).toBe("Soon");
+    expect(urgencyOptions(noEmoji).find((o) => o.value === "inCycle")?.label).toBe("In cycle");
   });
 
   it("keeps the emoji on levels that have one", () => {

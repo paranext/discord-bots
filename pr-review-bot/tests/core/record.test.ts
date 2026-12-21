@@ -19,7 +19,7 @@ function commanded(overrides: Partial<PrRecord> = {}): PrRecord {
     number: 2695,
     channelId: "chan",
     messageId: "msg",
-    urgency: "thisWeek",
+    urgency: "coolDown",
     note: null,
     requesterId: "user-1",
     requesterName: "Jolie",

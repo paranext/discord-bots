@@ -614,7 +614,7 @@ describe("RecordsObject", () => {
         [{ kind: "upsertRequest",
            pr: { owner: "paranext", repo: "paranext-core", number },
            at: T0 - 3 * 86_400_000,
-           fields: { urgency: "soon", note: null, requesterId: "u0", requesterName: "Jolie", channelId: "chan", messageId: `m-${number}` },
+           fields: { urgency: "inCycle", note: null, requesterId: "u0", requesterName: "Jolie", channelId: "chan", messageId: `m-${number}` },
            title, prAuthorLogin: "jolie", isDraft: false }],
         { now: T0 - 3 * 86_400_000, rerender: false },
       );

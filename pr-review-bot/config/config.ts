@@ -1,12 +1,18 @@
-export type UrgencyKey = "blocking" | "soon" | "thisWeek";
+export type UrgencyKey = "blocking" | "inCycle" | "coolDown";
 
 export interface UrgencyLevel {
   key: UrgencyKey;
-  /** Null renders the label alone. Not every level earns an icon: the scheme is
-   *  🔥 for "review this now" and 🧊 for "this can wait", and a third icon
-   *  competing with those two would flatten the distinction they exist to draw. */
+  /** Null renders the label alone, and spots with room for only a short mark
+   *  (claimed rows, claim/resolve menu options) show the label instead. No
+   *  current level has an icon: the labels name what is waiting (issue #6), and
+   *  a mix of icons and plain labels reads worse than plain labels throughout.
+   *  Kept so a level can still carry one. */
   emoji: string | null;
   label: string;
+  /** One line under the option in the request form, saying what the level
+   *  means. Capped at 100 characters by Discord. Shown only in the form:
+   *  everywhere else the label alone is enough. */
+  description: string;
   /** Lower sorts first. Null urgency ranks below every level. */
   rank: number;
   requiresNote: boolean;
@@ -75,9 +81,36 @@ export const config: Config = {
   /** Placeholder, as above. */
   digestChannelId: "REPLACE_WITH_REVIEW_CHANNEL_ID",
   urgencies: [
-    { key: "blocking", emoji: "🔥", label: "Blocking", rank: 0, requiresNote: true },
-    { key: "soon", emoji: null, label: "Soon", rank: 1, requiresNote: false },
-    { key: "thisWeek", emoji: "🧊", label: "This week", rank: 2, requiresNote: false },
+    // The note requirement rides on Blocking's description, not on the note
+    // field: the field's `required` is static in a payload Discord renders
+    // before any choice is made, so the rule is enforced on submit and the
+    // option is the only place a user can be warned in advance.
+    {
+      key: "blocking",
+      emoji: null,
+      label: "Blocking",
+      description: "Something is stuck until this is reviewed. Needs a note.",
+      rank: 0,
+      requiresNote: true,
+    },
+    {
+      key: "inCycle",
+      emoji: null,
+      label: "In cycle",
+      description: "This cycle's work is waiting on it.",
+      rank: 1,
+      requiresNote: false,
+    },
+    // Says "within the week" because a level that reads as "wait for the next
+    // cool-down" is one nobody picks, and those PRs rot.
+    {
+      key: "coolDown",
+      emoji: null,
+      label: "Cool-down",
+      description: "Side work, not part of the cycle. Still reviewed within the week.",
+      rank: 2,
+      requiresNote: false,
+    },
   ],
   claimEmoji: "code_review:1075535230087221248",
   staleClaimMs: 2 * DAY,

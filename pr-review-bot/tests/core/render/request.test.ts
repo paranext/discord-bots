@@ -33,9 +33,9 @@ describe("renderRequestMessage", () => {
     expect(urlLine).toBe("https://github.com/paranext/example-extension/pull/177");
   });
 
-  it("leads with urgency as emoji plus words, then title", () => {
+  it("leads with the bold label alone, then title", () => {
     expect(renderRequestMessage(rec(), baseConfig).split("\n")[0]).toBe(
-      "🔥 **Blocking** · PT-9001 P10 backend progress events",
+      "**Blocking** · PT-9001 P10 backend progress events",
     );
   });
 
@@ -50,7 +50,7 @@ describe("renderRequestMessage", () => {
   });
 
   it("omits the note line when absent", () => {
-    const body = renderRequestMessage(rec({ note: null, urgency: "soon" }), baseConfig);
+    const body = renderRequestMessage(rec({ note: null, urgency: "inCycle" }), baseConfig);
     expect(body.split("\n").filter((l) => l.trim() === "")).toHaveLength(0);
   });
 
@@ -121,12 +121,18 @@ describe("renderRequestMessage", () => {
 describe("renderRequestMessage — a level with no emoji", () => {
   const noEmoji = {
     ...baseConfig,
-    urgencies: baseConfig.urgencies.map((u) => (u.key === "soon" ? { ...u, emoji: null } : u)),
+    urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
   it("leads with the bare label, with no leading space before it", () => {
-    expect(renderRequestMessage(rec({ urgency: "soon" }), noEmoji).split("\n")[0]).toBe(
-      "**Soon** · PT-9001 P10 backend progress events",
+    expect(renderRequestMessage(rec({ urgency: "inCycle" }), noEmoji).split("\n")[0]).toBe(
+      "**In cycle** · PT-9001 P10 backend progress events",
+    );
+  });
+
+  it("keeps a level's emoji outside the bold label when it has one", () => {
+    expect(renderRequestMessage(rec({ urgency: "blocking" }), noEmoji).split("\n")[0]).toBe(
+      "🔥 **Blocking** · PT-9001 P10 backend progress events",
     );
   });
 });

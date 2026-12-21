@@ -91,7 +91,7 @@ function deps(store: MemoryStore, now = NOW): RequestReviewDeps {
 }
 
 function raw(over: Record<string, string> = {}): Record<string, string> {
-  return { url: URL_OK, urgency: "soon", note: "", ...over };
+  return { url: URL_OK, urgency: "inCycle", note: "", ...over };
 }
 
 describe("requestReview", () => {
@@ -180,7 +180,7 @@ describe("requestReview", () => {
     setup();
     const outcome = await requestReview({ raw: raw(), requester: JOLIE, channelId: CHANNEL }, deps(store));
 
-    expect(outcome).toEqual({ kind: "rejected", rejection, values: { url: URL_OK, urgency: "soon", note: "" } });
+    expect(outcome).toEqual({ kind: "rejected", rejection, values: { url: URL_OK, urgency: "inCycle", note: "" } });
     expect(Object.keys((await store.readState()).records)).toHaveLength(0);
     expect(postedTo).toEqual([]);
   });

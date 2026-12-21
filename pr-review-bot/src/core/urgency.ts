@@ -1,4 +1,4 @@
-import type { Config, UrgencyLevel } from "../../config/config.js";
+import type { Config, UrgencyKey, UrgencyLevel } from "../../config/config.js";
 import type { PrRecord } from "./record.js";
 
 /**
@@ -11,6 +11,24 @@ import type { PrRecord } from "./record.js";
  * the emoji alone by splitting that string on its first space — which returns
  * the label's first word, not an emoji, exactly when there is no emoji.
  */
+
+/**
+ * Keys retired by the Shape Up rename (issue #6), and what each became. They
+ * outlive the rename in four places: records already in the store, forms
+ * opened before the deploy, "Fix and retry" stashes, and older copies of the
+ * Claude Code plugin. `parseSubmission` translates the incoming ones, and the
+ * schema 8 → 9 step translates the stored ones; nothing else should name them.
+ */
+export const LEGACY_URGENCY_KEYS: Readonly<Record<string, UrgencyKey>> = {
+  soon: "inCycle",
+  thisWeek: "coolDown",
+};
+
+/** The current key for a retired one; any other key, unknown ones included,
+ *  unchanged — judging those is `urgencyLevel`'s job. */
+export function canonicalUrgencyKey(key: string): string {
+  return Object.hasOwn(LEGACY_URGENCY_KEYS, key) ? LEGACY_URGENCY_KEYS[key]! : key;
+}
 
 /** Null for no key, and for a key the config no longer lists — a stored record
  *  can outlive the level it was filed under, and a modal can be submitted after
