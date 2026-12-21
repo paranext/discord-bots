@@ -119,19 +119,19 @@ describe("renderRequestMessage", () => {
 });
 
 describe("renderRequestMessage — a level with no emoji", () => {
-  const noEmoji = {
+  const blockingWithEmoji = {
     ...baseConfig,
     urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
   it("leads with the bare label, with no leading space before it", () => {
-    expect(renderRequestMessage(rec({ urgency: "inCycle" }), noEmoji).split("\n")[0]).toBe(
+    expect(renderRequestMessage(rec({ urgency: "inCycle" }), blockingWithEmoji).split("\n")[0]).toBe(
       "**In cycle** · PT-9001 P10 backend progress events",
     );
   });
 
   it("keeps a level's emoji outside the bold label when it has one", () => {
-    expect(renderRequestMessage(rec({ urgency: "blocking" }), noEmoji).split("\n")[0]).toBe(
+    expect(renderRequestMessage(rec({ urgency: "blocking" }), blockingWithEmoji).split("\n")[0]).toBe(
       "🔥 **Blocking** · PT-9001 P10 backend progress events",
     );
   });

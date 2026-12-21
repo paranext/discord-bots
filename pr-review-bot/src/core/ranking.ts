@@ -1,6 +1,6 @@
-import type { Config, UrgencyKey } from "../../config/config.js";
+import type { Config, StoredUrgencyKey } from "../../config/config.js";
 import { isOpen, recordId, type PrRecord } from "./record.js";
-import { urgencyFor, urgencyLevel } from "./urgency.js";
+import { displayedUrgencyLevel, urgencyFor, urgencyMarkFor } from "./urgency.js";
 
 export interface Row {
   record: PrRecord;
@@ -18,10 +18,11 @@ export interface MenuOption {
   description: string;
 }
 
-/** Null urgency ranks below every level. */
-export function urgencyRank(urgency: UrgencyKey | null, config: Config): number {
+/** Null urgency ranks below every level. A retired level ranks with the offered
+ *  level that replaced it. */
+export function urgencyRank(urgency: StoredUrgencyKey | null, config: Config): number {
   if (urgency === null) return Number.MAX_SAFE_INTEGER;
-  return urgencyLevel(urgency, config)?.rank ?? Number.MAX_SAFE_INTEGER - 1;
+  return displayedUrgencyLevel(urgency, config)?.rank ?? Number.MAX_SAFE_INTEGER - 1;
 }
 
 /** Urgency first, then oldest first — within the open rows and within the
@@ -82,10 +83,21 @@ function clamp(text: string, max = DISCORD_OPTION_MAX): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
+/** The urgency mark that leads a menu option: the emoji alone when the level
+ *  has one, else the label and a separator, so a claimed Blocking PR still
+ *  reads as Blocking. Both are short, so the title, the part that must survive
+ *  the 100-character cap, keeps most of the room. Empty for no urgency. */
+function optionUrgencyPrefix(record: PrRecord, config: Config): string {
+  const mark = urgencyMarkFor(record, config);
+  if (mark === null) return "";
+  const hasEmoji = (urgencyFor(record, config)?.emoji ?? null) !== null;
+  return hasEmoji ? `${mark} ` : `${mark} · `;
+}
+
 /**
  * Menus are populated from the digest's own ranking so the visible set and the
  * actionable set are the same set. Populating them oldest-first independently
- * would omit a 🔥 row requested 90 minutes ago — the most urgent row on the list
+ * would omit a Blocking row requested 90 minutes ago — the most urgent row on the list
  * and one of the newest.
  */
 export function menuOptions(rendered: Row[], kind: "claim" | "resolve", config: Config): MenuOption[] {
@@ -111,11 +123,7 @@ export function menuOptions(rendered: Row[], kind: "claim" | "resolve", config: 
       : rendered;
 
   return eligible.slice(0, 25).map((row) => {
-    // The emoji alone when the level has one, else the label and a separator:
-    // a claimed Blocking PR must still read as Blocking. Both are short, so the
-    // title, the part that must survive the 100-character cap, keeps most of it.
-    const level = urgencyFor(row.record, config);
-    const prefix = level === null ? "" : level.emoji !== null ? `${level.emoji} ` : `${level.label} · `;
+    const prefix = optionUrgencyPrefix(row.record, config);
     // Says who holds it before anyone selects it, so the "already claimed"
     // reply is a confirmation rather than the first anyone hears of it.
     const holder = kind === "claim" && row.record.claimedBy !== null ? (row.record.claimedByName ?? "someone") : null;

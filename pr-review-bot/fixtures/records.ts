@@ -1,4 +1,4 @@
-import type { UrgencyKey } from "../config/config.js";
+import type { StoredUrgencyKey } from "../config/config.js";
 import type { ParsedPr } from "../src/core/urls.js";
 import { newCommandRecord, resolveRecord, type PrRecord } from "../src/core/record.js";
 
@@ -64,7 +64,7 @@ interface MakeInput {
   repo: string;
   number: number;
   title: string;
-  urgency?: UrgencyKey | null;
+  urgency?: StoredUrgencyKey | null;
   ageMs: number;
   note?: string | null;
   isDraft?: boolean;

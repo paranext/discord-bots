@@ -2,7 +2,7 @@
 
 exports[`fixture scenarios > matches the stored snapshot for 'capacity' 1`] = `
 {
-  "bodyHash": "f9cdd061",
+  "bodyHash": "1b30bd1d",
   "components": [
     {
       "components": [
@@ -234,7 +234,7 @@ exports[`fixture scenarios > matches the stored snapshot for 'capacity' 1`] = `
     {
       "color": 5793266,
       "description": "**Needs review** · 31 open · updated <t:1788192000:R>
-Blocking · [PT-9130 A change with a realistically long descriptive title](https://github.com/paranext/paranext-core/pull/2630) · <t:1788186600:R>
+**Blocking** · [PT-9130 A change with a realistically long descriptive title](https://github.com/paranext/paranext-core/pull/2630) · <t:1788186600:R>
      paranext-core#2630
      _blocks the release branch cut_
 Cool-down · [PT-9100 A change with a realistically long descriptive title](https://github.com/paranext/paranext-core/pull/2600) · <t:1785513600:R>
@@ -318,7 +318,7 @@ exports[`fixture scenarios > matches the stored snapshot for 'never-synced' 1`] 
 
 exports[`fixture scenarios > matches the stored snapshot for 'ordinary' 1`] = `
 {
-  "bodyHash": "2c588135",
+  "bodyHash": "39e43221",
   "components": [
     {
       "components": [
@@ -400,7 +400,7 @@ exports[`fixture scenarios > matches the stored snapshot for 'ordinary' 1`] = `
     {
       "color": 5793266,
       "description": "**Needs review** · 5 open · updated <t:1788192000:R>
-Blocking · [PT-9001 P10 backend progress events](https://github.com/paranext/example-extension/pull/177) · <t:1787932800:R>
+**Blocking** · [PT-9001 P10 backend progress events](https://github.com/paranext/example-extension/pull/177) · <t:1787932800:R>
      example-extension#177
      _needs a P10 build before Thursday's demo_
 In cycle · [PT-9002 Toolbar progress indicator](https://github.com/paranext/paranext-core/pull/2701) · <t:1788170400:R>

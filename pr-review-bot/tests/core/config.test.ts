@@ -13,8 +13,8 @@ describe("config", () => {
   });
 
   it("offers Blocking, In cycle and Cool-down, in that order, as plain labels", () => {
-    // Shape Up levels (issue #6): they name what is waiting, not a guess at
-    // timing, and no level carries an icon.
+    // Shape Up levels: they name what is waiting, not a guess at timing, and
+    // no level carries an icon.
     expect(config.urgencies.map((u) => [u.key, u.label, u.emoji, u.rank, u.requiresNote])).toEqual([
       ["blocking", "Blocking", null, 0, true],
       ["inCycle", "In cycle", null, 1, false],
@@ -27,6 +27,19 @@ describe("config", () => {
       expect(u.description.length).toBeGreaterThan(0);
       expect(u.description.length).toBeLessThanOrEqual(100);
     }
+  });
+
+  it("keeps the retired levels for display only, each ranked with the level that replaced it", () => {
+    // Records filed under a retired level keep showing it as it was labelled.
+    expect(config.retiredUrgencies.map((u) => [u.key, u.label, u.emoji])).toEqual([
+      ["soon", "Soon", null],
+      ["thisWeek", "This week", "🧊"],
+    ]);
+    const rankOf = (key: string) => config.urgencies.find((u) => u.key === key)!.rank;
+    expect(config.retiredUrgencies.map((u) => u.rank)).toEqual([rankOf("inCycle"), rankOf("coolDown")]);
+    // No key is both offered and retired.
+    const offered = new Set<string>(config.urgencies.map((u) => u.key));
+    for (const u of config.retiredUrgencies) expect(offered.has(u.key)).toBe(false);
   });
 
   it("keeps every reopenable row inside Recently cleared", () => {

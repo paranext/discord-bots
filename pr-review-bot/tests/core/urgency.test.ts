@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { config as baseConfig, type UrgencyLevel } from "../../config/config.js";
 import {
-  canonicalUrgencyKey,
+  displayedUrgencyLevel,
   noteRequiredLevel,
   urgencyMarkFor,
   urgencyFor,
@@ -77,6 +77,11 @@ describe("urgencyMarkFor", () => {
     expect(urgencyMarkFor(rec({ urgency: null }), baseConfig)).toBeNull();
   });
 
+  it("returns a retired level's emoji, or its label when it has none", () => {
+    expect(urgencyMarkFor(rec({ urgency: "soon" }), baseConfig)).toBe("Soon");
+    expect(urgencyMarkFor(rec({ urgency: "thisWeek" }), baseConfig)).toBe("🧊");
+  });
+
   it("returns null for a key the config no longer lists", () => {
     expect(urgencyMarkFor(rec({ urgency: "retired" as never }), baseConfig)).toBeNull();
   });
@@ -87,7 +92,7 @@ describe("urgencyLevel", () => {
     expect(urgencyLevel("coolDown", baseConfig)?.key).toBe("coolDown");
   });
 
-  it("does not resolve a retired key: aliasing happens at the entry points and in the store", () => {
+  it("does not resolve a retired key, so a submission cannot choose one", () => {
     expect(urgencyLevel("soon", baseConfig)).toBeNull();
     expect(urgencyLevel("thisWeek", baseConfig)).toBeNull();
   });
@@ -124,16 +129,18 @@ describe("urgencyFor", () => {
   });
 });
 
-describe("canonicalUrgencyKey", () => {
-  it("maps the retired keys to their replacements", () => {
-    expect(canonicalUrgencyKey("soon")).toBe("inCycle");
-    expect(canonicalUrgencyKey("thisWeek")).toBe("coolDown");
+describe("displayedUrgencyLevel", () => {
+  it("resolves an offered key to the offered level", () => {
+    expect(displayedUrgencyLevel("inCycle", baseConfig)?.label).toBe("In cycle");
   });
 
-  it("returns current and unknown keys unchanged", () => {
-    expect(canonicalUrgencyKey("blocking")).toBe("blocking");
-    expect(canonicalUrgencyKey("inCycle")).toBe("inCycle");
-    expect(canonicalUrgencyKey("urgent")).toBe("urgent");
-    expect(canonicalUrgencyKey("")).toBe("");
+  it("resolves a retired key to the retired level, as it was labelled when filed", () => {
+    expect(displayedUrgencyLevel("soon", baseConfig)).toMatchObject({ label: "Soon", emoji: null });
+    expect(displayedUrgencyLevel("thisWeek", baseConfig)).toMatchObject({ label: "This week", emoji: "🧊" });
+  });
+
+  it("returns null for no key and for a key neither list has", () => {
+    expect(displayedUrgencyLevel(null, baseConfig)).toBeNull();
+    expect(displayedUrgencyLevel("urgent", baseConfig)).toBeNull();
   });
 });

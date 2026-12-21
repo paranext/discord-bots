@@ -103,20 +103,19 @@ describe("parseSubmission", () => {
     if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
   });
 
-  it("accepts a form opened before the urgency rename, storing the new key", () => {
-    // A form opened before the deploy still offers the retired keys.
-    const soon = parseSubmission(submitted({ urgency: "soon" }), config);
-    expect(soon.ok).toBe(true);
-    expect(soon.values.urgency).toBe("inCycle");
-    const thisWeek = parseSubmission(submitted({ urgency: "thisWeek" }), config);
-    expect(thisWeek.ok).toBe(true);
-    expect(thisWeek.values.urgency).toBe("coolDown");
+  it("rejects a retired urgency key, which a form opened before the levels changed can still send", () => {
+    for (const urgency of ["soon", "thisWeek"]) {
+      const result = parseSubmission(submitted({ urgency }), config);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
+      // Handed back as sent, for the retry form and the echoed values.
+      expect(result.values.urgency).toBe(urgency);
+    }
   });
 
-  it("hands back the new key on a rejection, so the retry form preselects the renamed level", () => {
-    const result = parseSubmission(submitted({ url: "not a url", urgency: "thisWeek" }), config);
-    expect(result.ok).toBe(false);
-    expect(result.values.urgency).toBe("coolDown");
+  it("rejects a retired urgency key from the HTTP API's plain object too", () => {
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "thisWeek", note: "" }, config);
+    expect(result).toMatchObject({ ok: false, rejection: { reason: "invalid-urgency" } });
   });
 
   it("rejects blocking urgency with an empty note", () => {

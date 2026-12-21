@@ -9,7 +9,7 @@ import {
 } from "../../../src/core/render/digest.js";
 import { resolveRecord, type PrRecord } from "../../../src/core/record.js";
 import { testRecord } from "../../../fixtures/records.js";
-import type { UrgencyKey } from "../../../config/config.js";
+import type { StoredUrgencyKey } from "../../../config/config.js";
 
 const T0 = 1_756_000_000_000;
 const MINUTE = 60_000;
@@ -19,7 +19,7 @@ const NOW = T0 + 30 * DAY;
 
 function rec(
   number: number,
-  opts: Partial<PrRecord> & { urgency?: UrgencyKey | null } = {},
+  opts: Partial<PrRecord> & { urgency?: StoredUrgencyKey | null } = {},
 ): PrRecord {
   const base = testRecord({
     pr: { owner: "paranext", repo: "paranext-core", number },
@@ -119,6 +119,14 @@ describe("renderDigest — row content", () => {
     expect(body).toContain("Cool-down · [PT-1 Some change]");
   });
 
+  it("bolds a Blocking open row's urgency label so it stands out from In cycle", () => {
+    const body = renderDigest({ records: [rec(1, { urgency: "blocking" }), rec(2, { urgency: "inCycle" })], ...FRESH })
+      .embeds.map((e) => e.description).join("\n");
+    expect(body).toContain("**Blocking** · [PT-1 Some change]");
+    expect(body).toContain("In cycle · [PT-2 Some change]");
+    expect(body).not.toContain("**In cycle**");
+  });
+
   it("links the title to the PR", () => {
     const body = renderDigest({ records: [rec(177, { urgency: "inCycle" })], ...FRESH })
       .embeds.map((e) => e.description).join("\n");
@@ -132,7 +140,7 @@ describe("renderDigest — row content", () => {
     expect(body).not.toMatch(/\b\d+[dh]\b/);
   });
 
-  it("renders the blocking reason inline beneath a 🔥 row", () => {
+  it("renders the blocking reason inline beneath a Blocking row", () => {
     const record = rec(1, { urgency: "blocking", note: "blocks the release branch cut" });
     const body = renderDigest({ records: [record], ...FRESH }).embeds.map((e) => e.description).join("\n");
     expect(body).toContain("blocks the release branch cut");
@@ -603,24 +611,24 @@ describe("renderDigest — capacity", () => {
 });
 
 describe("renderDigest — a level with no emoji", () => {
-  const noEmoji = {
+  const blockingWithEmoji = {
     ...baseConfig,
     urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
-  const FRESH_NO_EMOJI = { lastSync: NOW - MINUTE, now: NOW, config: noEmoji };
+  const FRESH_BLOCKING_WITH_EMOJI = { lastSync: NOW - MINUTE, now: NOW, config: blockingWithEmoji };
 
   it("renders an open row's urgency as the bare label, with no leading space", () => {
     const result = renderDigest({
       records: [rec(1, { urgency: "inCycle" })],
-      ...FRESH_NO_EMOJI,
+      ...FRESH_BLOCKING_WITH_EMOJI,
     });
     expect(result.embeds[0]?.description).toContain("In cycle · [PT-1 Some change]");
     expect(result.embeds[0]?.description).not.toContain(" In cycle ·");
   });
 
   it("ends a claimed row with the label when the level has no emoji", () => {
-    // Claimed rows once showed the emoji alone, so a level without one looked
-    // the same as no urgency at all. Every level is plain now (issue #6).
+    // With the emoji alone, a level without one would look the same as no
+    // urgency at all.
     const claimed = rec(2, {
       urgency: "coolDown",
       claimedBy: "u-9",
@@ -628,7 +636,7 @@ describe("renderDigest — a level with no emoji", () => {
       claimedAt: NOW - HOUR,
       claimSource: "menu" as const,
     });
-    const body = renderDigest({ records: [claimed], ...FRESH_NO_EMOJI }).embeds.map((e) => e.description).join("\n");
+    const body = renderDigest({ records: [claimed], ...FRESH_BLOCKING_WITH_EMOJI }).embeds.map((e) => e.description).join("\n");
     expect(body).toContain("👀 [PT-2 Some change](https://github.com/paranext/paranext-core/pull/2) · Katherine · Cool-down");
   });
 
@@ -640,7 +648,36 @@ describe("renderDigest — a level with no emoji", () => {
       claimedAt: NOW - HOUR,
       claimSource: "menu" as const,
     });
-    const body = renderDigest({ records: [claimed], ...FRESH_NO_EMOJI }).embeds.map((e) => e.description).join("\n");
+    const body = renderDigest({ records: [claimed], ...FRESH_BLOCKING_WITH_EMOJI }).embeds.map((e) => e.description).join("\n");
     expect(body).toContain("· Sam · 🔥");
+  });
+});
+
+describe("renderDigest — a record filed under a retired level", () => {
+  // Retired levels are no longer offered, but a record already filed under one
+  // keeps showing the level it was filed under, as it did when it was filed.
+  function body(records: PrRecord[]): string {
+    return renderDigest({ records, ...FRESH }).embeds.map((e) => e.description).join("\n");
+  }
+
+  it("leads an open row with the retired level's label", () => {
+    const text = body([rec(1, { urgency: "soon" }), rec(2, { urgency: "thisWeek" })]);
+    expect(text).toContain("Soon · [PT-1 Some change]");
+    expect(text).toContain("🧊 This week · [PT-2 Some change]");
+  });
+
+  it("ends a claimed row with the retired level's mark", () => {
+    const claimed = (number: number, urgency: StoredUrgencyKey) =>
+      rec(number, { urgency, claimedBy: "u-9", claimedByName: "Katherine", claimedAt: NOW - HOUR, claimSource: "menu" as const });
+    const text = body([claimed(1, "soon"), claimed(2, "thisWeek")]);
+    expect(text).toContain("[PT-1 Some change](https://github.com/paranext/paranext-core/pull/1) · Katherine · Soon");
+    expect(text).toContain("[PT-2 Some change](https://github.com/paranext/paranext-core/pull/2) · Katherine · 🧊");
+  });
+
+  it("leads the claim and resolve menu options with the retired level's mark", () => {
+    const result = renderDigest({ records: [rec(1, { urgency: "soon" }), rec(2, { urgency: "thisWeek" })], ...FRESH });
+    const labels = JSON.stringify(result.components);
+    expect(labels).toContain('"label":"Soon · PT-1 Some change"');
+    expect(labels).toContain('"label":"🧊 PT-2 Some change"');
   });
 });

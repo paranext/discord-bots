@@ -238,11 +238,19 @@ describe("handleApiReviewRequest", () => {
     expect(postedTo).toEqual([config.digestChannelId]);
   });
 
-  it("accepts a retired urgency key from an older plugin copy and stores the new one", async () => {
-    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "soon" }), deps(store));
+  it("rejects a retired urgency key, listing only the current keys", async () => {
+    for (const urgency of ["soon", "thisWeek"]) {
+      const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency }), deps(store));
 
-    expect(response.status).toBe(201);
-    expect((await store.readState()).records[SLUG]?.urgency).toBe("inCycle");
+      expect(response.status).toBe(422);
+      expect(await bodyOf(response)).toMatchObject({
+        result: "rejected",
+        reason: "invalid-urgency",
+        message: "Unknown urgency. Use one of: blocking, inCycle, coolDown.",
+      });
+    }
+    expect((await store.readState()).records[SLUG]).toBeUndefined();
+    expect(postedTo).toEqual([]);
   });
 
   it("rejects an unknown urgency, listing only the current keys", async () => {

@@ -55,9 +55,11 @@ function prUrl(r: PrRecord): string {
   return `https://github.com/${r.owner}/${r.repo}/pull/${r.number}`;
 }
 
+/** Bold for Blocking only: the levels have no emoji, so without it a Blocking
+ *  row looks like an In cycle row in the open list. */
 function urgencyLabel(r: PrRecord, config: Config): string | null {
   const level = urgencyFor(r, config);
-  return level === null ? null : urgencyText(level);
+  return level === null ? null : urgencyText(level, { bold: level.key === "blocking" });
 }
 
 function markers(r: PrRecord): string[] {

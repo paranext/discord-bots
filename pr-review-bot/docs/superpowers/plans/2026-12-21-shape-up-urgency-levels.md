@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace 🔥 Blocking / Soon / 🧊 This week with Blocking / In cycle / Cool-down (keys `blocking` / `inCycle` / `coolDown`), without breaking requests, forms, stashes or plugin copies that still carry `soon` / `thisWeek`.
+**Goal:** Replace 🔥 Blocking / Soon / 🧊 This week with Blocking / In cycle / Cool-down (keys `blocking` / `inCycle` / `coolDown`). From the deploy on, only the new keys are accepted; requests already on the list keep showing the level they were filed under.
 
-**Architecture:** Levels live in `config/config.ts`. A single alias map in `src/core/urgency.ts` translates legacy keys; `parseSubmission` applies it (covering both the modal and the HTTP API, which share that path), and a new schema step 8 → 9 applies it to stored records and stashed retries, re-run on every load like the existing strips. Icon-only display spots fall back to the label.
+**Architecture:** Levels live in `config/config.ts`. The retired `soon` / `thisWeek` stay in config as a separate, display-only `retiredUrgencies` list: `urgencyLevel` (the submit-side lookup) sees only the offered levels, so `parseSubmission` rejects a retired key from the modal and the HTTP API alike, while `displayedUrgencyLevel` (the render-side lookup) also finds the retired ones. Stored data is not touched: no schema step. Icon-only display spots fall back to the label.
 
 **Tech Stack:** TypeScript, Cloudflare Workers + Durable Objects, Vitest (`npm test`), ESLint (`npm run lint`), `tsc` (`npm run typecheck`). Run all commands from `pr-review-bot/`.
 
@@ -15,8 +15,8 @@
 - Levels, in rank order, all `emoji: null`:
   - rank 0, `blocking`, "Blocking", `requiresNote: true`, description "Something is stuck until this is reviewed. Needs a note."
   - rank 1, `inCycle`, "In cycle", `requiresNote: false`, description "This cycle's work is waiting on it."
-  - rank 2, `coolDown`, "Cool-down", `requiresNote: false`, description "Side work, not part of the cycle. Still reviewed within the week."
-- Legacy aliases, exactly: `soon → inCycle`, `thisWeek → coolDown`. Nowhere else may name the old keys outside the alias map, the schema step's comments and tests.
+  - rank 2, `coolDown`, "Cool-down", `requiresNote: false`, description "Side work, not part of the cycle. Still reviewed within a week."
+- Retired levels, display-only, exactly as they were: `soon` "Soon" (no emoji, rank 1, with `inCycle`) and `thisWeek` "🧊 This week" (rank 2, with `coolDown`). Never offered in the form, never listed in a rejection, never accepted on submit. Nowhere else may name the old keys outside `config.retiredUrgencies` and tests.
 - The form field stays labelled **Urgency**.
 - Config must keep supporting a level with an emoji; at least one test uses a test-only level with one.
 - Discord caps: select option label / description / value ≤ 100 characters.
@@ -24,15 +24,15 @@
 
 ## Review Focus
 
-1. **A form opened before the deploy, submitted after it** with `urgency: "soon"`: accepted and stored as `inCycle`, not rejected. Test in Task 3.
-2. **An old-build Worker process writing `soon` into state already at version 9** during the rollout: corrected on the next load. Test in Task 4.
-3. **A "Fix and retry" stash holding `thisWeek`**: after load, the reopened form preselects Cool-down. Test in Task 4.
-4. **An unknown key on the API** (`"urgent"`): rejected, and the message lists only `blocking, inCycle, coolDown`, never the aliases. Test in Task 3.
+1. **A form opened before the deploy, submitted after it** with `urgency: "soon"`: rejected as `invalid-urgency`, with a "Fix and retry" form listing only the three current levels. Test in Task 3.
+2. **A record filed as `soon` / `thisWeek` before the deploy**: its digest row, claimed row and menu option still show "Soon" / "🧊 This week", and it ranks with In cycle / Cool-down. Test in Task 4.
+3. **A "Fix and retry" stash holding `thisWeek`**: the reopened form preselects nothing and does not crash. Test in Task 4.
+4. **A retired or unknown key on the API** (`"soon"`, `"urgent"`): 422, and the message lists only `blocking, inCycle, coolDown`. Test in Task 3.
 5. **A long PR title in a claim/resolve menu option with a label prefix**: the option label stays ≤ 100 characters and starts with the label, then the title. Test in Task 2.
 
 ---
 
-### Task 1: New levels, keys and alias map
+### Task 1: New levels and keys
 
 **Files:**
 - Modify: `config/config.ts` (`UrgencyKey`, `UrgencyLevel`, `config.urgencies`, the `emoji` doc comment)
@@ -44,9 +44,7 @@
 - Produces:
   - `type UrgencyKey = "blocking" | "inCycle" | "coolDown"`
   - `UrgencyLevel.description: string` (new required field, the form subtitle)
-  - `LEGACY_URGENCY_KEYS: Readonly<Record<string, UrgencyKey>>` in `src/core/urgency.ts`
-  - `canonicalUrgencyKey(key: string): string` in `src/core/urgency.ts`: the alias's target for a legacy key, otherwise `key` unchanged
-- `urgencyLevel()` stays strict: it does NOT alias. Aliasing happens only at the entry points (Task 3) and in the store (Task 4).
+- `urgencyLevel()` stays strict: it resolves offered levels only. Retired levels are added for display in Task 4.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -62,33 +60,16 @@ expect(config.urgencies.map((u) => [u.key, u.label, u.emoji, u.rank, u.requiresN
 
 and add `it("keeps every description within Discord's 100-character option cap")` asserting `u.description.length` is between 1 and 100 for every level.
 
-In `tests/core/urgency.test.ts`, add:
-
-```ts
-describe("canonicalUrgencyKey", () => {
-  it("maps the retired keys to their replacements", () => {
-    expect(canonicalUrgencyKey("soon")).toBe("inCycle");
-    expect(canonicalUrgencyKey("thisWeek")).toBe("coolDown");
-  });
-  it("returns current and unknown keys unchanged", () => {
-    expect(canonicalUrgencyKey("blocking")).toBe("blocking");
-    expect(canonicalUrgencyKey("inCycle")).toBe("inCycle");
-    expect(canonicalUrgencyKey("urgent")).toBe("urgent");
-    expect(canonicalUrgencyKey("")).toBe("");
-  });
-});
-```
-
-and change the `urgencyLevel` tests so `"coolDown"` is found and `"soon"` returns `null` (strict lookup). Give the test-only `WITH_EMOJI` / `WITHOUT_EMOJI` levels a `description` and use keys `blocking` / `inCycle`.
+In `tests/core/urgency.test.ts`, change the `urgencyLevel` tests so `"coolDown"` is found and `"soon"` returns `null` (strict lookup). Give the test-only `WITH_EMOJI` / `WITHOUT_EMOJI` levels a `description` and use keys `blocking` / `inCycle`.
 
 - [ ] **Step 2: Run the tests and check they fail**
 
 Run: `npx vitest run tests/core/config.test.ts tests/core/urgency.test.ts`
-Expected: FAIL. `canonicalUrgencyKey` isn't exported yet and the config table doesn't match.
+Expected: FAIL. The config table doesn't match.
 
 - [ ] **Step 3: Implement**
 
-Update `config/config.ts` to match Global Constraints. Rewrite the `emoji` doc comment: no level carries an icon now, and a null emoji means icon-only spots show the label (Task 2). Add `LEGACY_URGENCY_KEYS` and `canonicalUrgencyKey` to `src/core/urgency.ts`, with a comment saying why: stored records, open forms, stashes and older plugin copies outlive the rename.
+Update `config/config.ts` to match Global Constraints. Rewrite the `emoji` doc comment: no level carries an icon now, and a null emoji means icon-only spots show the label (Task 2).
 
 - [ ] **Step 4: Update test data to the new keys**
 
@@ -103,7 +84,7 @@ Expected: all pass, apart from any `it.skip` marked for Task 2.
 
 ```bash
 git add -A config src/core/urgency.ts fixtures tests
-git commit -m "feat: Blocking / In cycle / Cool-down urgency levels with legacy key aliases"
+git commit -m "feat: Blocking / In cycle / Cool-down urgency levels"
 ```
 
 ---
@@ -154,85 +135,64 @@ git commit -m "feat: urgency subtitles in the form, labels where only an icon sh
 
 ---
 
-### Task 3: Accept legacy keys from open forms and older plugin copies
+### Task 3: Reject retired keys from open forms and older plugin copies
 
 **Files:**
-- Modify: `src/core/submit.ts` (around line 124, where `values` is built)
-- Modify: `src/core/render/rejection.ts` (check only; the key list already comes from config)
-- Test: `tests/core/submit.test.ts`, `tests/workers/apiRequest.test.ts`
+- Check: `src/core/submit.ts` (`validateSubmission` builds `values` from the raw key and checks it with `urgencyLevel`, so a retired key is already `invalid-urgency`)
+- Check: `src/core/render/rejection.ts` (the key and label lists come from `config.urgencies`, so they list only the offered levels)
+- Test: `tests/core/submit.test.ts`, `tests/workers/apiRequest.test.ts`, `tests/workers/reviewRequest.test.ts`, `tests/core/render/rejection.test.ts`
 
-**Interfaces:**
-- Consumes: `canonicalUrgencyKey` (Task 1)
-- Produces: `parseSubmission(...).values.urgency` is always canonical, so the stored record and any stashed retry carry the new key.
+- [ ] **Step 1: Write the tests**
 
-- [ ] **Step 1: Write the failing tests**
-
-- `submit.test.ts`: `it("accepts a form opened before the rename, storing the new key")`. `parseSubmission(submitted({ urgency: "soon" }), config)` is `ok`, and `values.urgency === "inCycle"`. Do the same for `thisWeek` → `coolDown`. A rejected submission (an unparseable URL with `urgency: "thisWeek"`) stashes `values.urgency === "coolDown"`.
+- `submit.test.ts`: `parseSubmission` with `urgency: "soon"` and with `"thisWeek"` is rejected as `invalid-urgency`, handing the key back unchanged in `values`; `validateSubmission` (the HTTP API's entry) rejects `"thisWeek"` too.
 - `apiRequest.test.ts`:
-  - A POST with `urgency: "soon"` returns 201, and the stored record's `urgency` is `"inCycle"`.
-  - A POST with `urgency: "urgent"` returns 422 with message exactly `"Unknown urgency. Use one of: blocking, inCycle, coolDown."` (Review Focus 4).
+  - A POST with `urgency: "soon"` or `"thisWeek"` returns 422 with message exactly `"Unknown urgency. Use one of: blocking, inCycle, coolDown."`, and nothing is stored or posted (Review Focus 4).
+  - A POST with `urgency: "urgent"` returns the same 422.
   - A POST with `urgency: "blocking"` and no note is still rejected as `note-required`.
+- `reviewRequest.test.ts`: a modal submit with `urgency: "soon"` is rejected without calling GitHub; the reply lists "Blocking, In cycle, Cool-down" and not "Soon" (Review Focus 1).
+- `rejection.test.ts`: the `invalid-urgency` reply names no retired label.
 
-- [ ] **Step 2: Run the tests and check they fail**
-
-Run: `npx vitest run tests/core/submit.test.ts tests/workers/apiRequest.test.ts`
-Expected: FAIL. `soon` is rejected as `invalid-urgency`.
-
-- [ ] **Step 3: Implement**
-
-In `parseSubmission`, set `urgency: canonicalUrgencyKey(raw[FIELD_IDS.urgency] ?? "")`. Add a one-line comment: forms opened before the rename, and older plugin copies, still send the retired keys.
-
-- [ ] **Step 4: Run the tests and check they pass**
+- [ ] **Step 2: Run the tests**
 
 Run: `npm run typecheck && npm run lint && npm test`
-Expected: all pass.
+Expected: all pass. The strict lookup from Task 1 already rejects the retired keys; these tests pin it.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 3: Commit**
 
 ```bash
-git add src/core/submit.ts tests
-git commit -m "feat: accept retired urgency keys from open forms and older plugin copies"
+git add tests
+git commit -m "test: retired urgency keys are rejected from the form and the API"
 ```
 
 ---
 
-### Task 4: Schema step 8 → 9 for stored records and stashes
+### Task 4: Retired levels keep displaying on stored records
 
 **Files:**
-- Modify: `src/store/types.ts` (`CURRENT_SCHEMA_VERSION = 9`)
-- Modify: `src/store/schema.ts`
-- Modify: `docs/architecture-decisions.md`, if it lists the schema versions (check with grep for `schema version` / `7 → 8`)
-- Test: `tests/workers/do.test.ts`
+- Modify: `config/config.ts` (`RetiredUrgencyKey`, `StoredUrgencyKey`, `RetiredUrgencyLevel`, `Config.retiredUrgencies`)
+- Modify: `src/core/urgency.ts` (`displayedUrgencyLevel`; `urgencyFor` and `urgencyText` take offered or retired levels)
+- Modify: `src/core/ranking.ts` (`urgencyRank` uses `displayedUrgencyLevel`)
+- Modify: `src/core/record.ts` (`PrRecord.urgency: StoredUrgencyKey | null`; `RequestFields.urgency` stays `UrgencyKey`)
+- Test: `tests/core/{config,urgency,ranking,modal}.test.ts`, `tests/core/render/digest.test.ts`, `tests/workers/reviewRequest.test.ts`
 
-**Interfaces:**
-- Consumes: `canonicalUrgencyKey`, `LEGACY_URGENCY_KEYS` (Task 1)
-- Produces: `renameLegacyUrgency(state: MigratingState): MigratingState`, private to `schema.ts`
+No schema change: `CURRENT_SCHEMA_VERSION` stays 8, and stored `soon` / `thisWeek` records and stashes are left as they are.
 
-- [ ] **Step 1: Write the failing tests** (in `do.test.ts`, next to the 7 → 8 tests, following their shape)
+- [ ] **Step 1: Write the failing tests**
 
-- `"migrates version 8 state to 9, renaming soon and thisWeek on records and stashed retries, and nothing else"`:
-  - Version-8 state has records with `urgency` `"soon"`, `"thisWeek"`, `"blocking"` and `null`, plus a stash whose `values.urgency` is `"thisWeek"`.
-  - After `migrateState`: `schemaVersion === CURRENT_SCHEMA_VERSION`, and the records read `"inCycle"`, `"coolDown"`, `"blocking"` and `null`, with every other field `toEqual` the input.
-  - The stash reads `values.urgency === "coolDown"` (Review Focus 3).
-  - `buildRequestModal(config, migrated.meta.retryStash["i-1"]!.values)` marks the `coolDown` option `default: true`.
-- `"renames a retired key an old build wrote back after the migration, on the next load"`: a version-9 record with `urgency: "soon"` comes out as `"inCycle"` (Review Focus 2).
-- Rename `"returns already-clean version 8 state without copying it"` to version 9 and keep its `toBe` identity assertions. Clean state must not be copied.
-- Update `expect(CURRENT_SCHEMA_VERSION).toBe(8)` to `9`. Leave the older steps' tests as they are, apart from expected urgency values that the new rename now rewrites when the walk passes through step 9 (e.g. the 7 → 8 stash `"soon"` now ends up as `"inCycle"`).
+- `config.test.ts`: `config.retiredUrgencies` is `soon` "Soon" (no emoji) and `thisWeek` "This week" (🧊), ranked with `inCycle` and `coolDown`, and no key is both offered and retired.
+- `urgency.test.ts`: `displayedUrgencyLevel` resolves offered and retired keys and returns null for unknown ones; `urgencyMarkFor` returns `"Soon"` and `"🧊"` for retired records.
+- `ranking.test.ts`: `urgencyRank("soon") === urgencyRank("inCycle")`, `urgencyRank("thisWeek") === urgencyRank("coolDown")`; mixed rows sort Blocking, then In cycle and Soon by age, then Cool-down and This week by age, then no urgency.
+- `digest.test.ts`: open rows read `Soon · [...]` and `🧊 This week · [...]`; claimed rows end `· Soon` and `· 🧊`; menu options start `Soon · ` and `🧊 ` (Review Focus 2).
+- `modal.test.ts`: the select never offers a retired key; a prefill with `urgency: "soon"` marks no option `default` (Review Focus 3). `reviewRequest.test.ts` covers the same through the retry button.
 
 - [ ] **Step 2: Run the tests and check they fail**
 
-Run: `npx vitest run tests/workers/do.test.ts`
-Expected: FAIL. The version is still 8 and the keys aren't renamed.
+Run: `npx vitest run tests/core`
+Expected: FAIL on the retired-level expectations.
 
 - [ ] **Step 3: Implement**
 
-- Widen `StoredRecord.urgency` to `PrRecord["urgency"] | keyof typeof LEGACY_URGENCY_KEYS`, and update the `StoredRecord` doc comment ("version 9 renamed two urgency keys").
-- Add `renameLegacyUrgency`, modelled on `stripRetiredTeam`:
-  - Check for dirty state first: any record, or any stash's `values.urgency`, whose key is in `LEGACY_URGENCY_KEYS`. Return clean state untouched.
-  - Otherwise rebuild only `records` and `meta.retryStash` through `canonicalUrgencyKey`.
-- Add the step `if (state.schemaVersion === 8) state = { ...renameLegacyUrgency(state), schemaVersion: 9 };`. Its comment should cover why it exists and the rollout window. An old-build Worker reading `inCycle` from the new Durable Object only loses the label until the next tick (`urgencyLevel` returns null, and every reader handles null). An old-build process writing `soon` is corrected by the every-load re-run.
-- Append `renameLegacyUrgency` to the every-load line: `state = renameLegacyUrgency(stripRetiredTeam(stripRetiredScan(stripRetiredPrd(state))));`.
-- Bump `CURRENT_SCHEMA_VERSION` to 9.
+Add the retired list and types to config, `displayedUrgencyLevel` to `urgency.ts`, and switch `urgencyFor` and `urgencyRank` to it. `urgencyLevel` and every list of choices (`modal.ts`, `rejection.ts`) keep reading `config.urgencies` only.
 
 - [ ] **Step 4: Run the tests and check they pass**
 
@@ -242,8 +202,8 @@ Expected: all pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/store tests/workers/do.test.ts docs/architecture-decisions.md
-git commit -m "feat: schema 9 renames stored soon/thisWeek urgency keys"
+git add config src tests fixtures
+git commit -m "feat: records filed as Soon / This week keep their label"
 ```
 
 ---
@@ -267,13 +227,13 @@ Update the example lines to `Requesting review: <title> · In cycle · "<note>"`
 
 - [ ] **Step 2: Update the README**
 
-Fix the example line. Add three bullets, one per level, using the meanings from Global Constraints. Cool-down's bullet says it's still expected to be reviewed within the week.
+Fix the example line. Add three bullets, one per level, using the meanings from Global Constraints. Cool-down's bullet says it's still expected to be reviewed within a week.
 
 - [ ] **Step 3: Update the design spec**
 
 - Row 81: keep it, but replace 🔥 with "Blocking".
 - Row 82 becomes "No level carries an icon". Plain labels throughout, and claimed rows and menus show the label where they used to show the icon (per #6).
-- Row 83 becomes "Cool-down is still reviewed **within the week**", keeping the original reasoning.
+- Row 83 becomes "Cool-down is still reviewed **within a week**", keeping the original reasoning.
 - Line 194 lists the new levels.
 
 Add a dated note under the table that points to #6 and this plan's spec. Leave the historical mockups further down as they are.
@@ -281,7 +241,7 @@ Add a dated note under the table that points to #6 and this plan's spec. Leave t
 - [ ] **Step 4: Check that no old references are left**
 
 Run: `grep -rnE '"soon"|thisWeek|This week|\bSoon\b|🧊' src config claude-plugin README.md fixtures`
-Expected: matches only in `src/core/urgency.ts` (the alias map) and `src/store/schema.ts` (comments).
+Expected: matches only in `config/config.ts` (`RetiredUrgencyKey` and `config.retiredUrgencies`).
 
 - [ ] **Step 5: Commit**
 

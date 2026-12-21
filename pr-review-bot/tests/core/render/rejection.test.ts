@@ -44,6 +44,7 @@ describe("renderRejection", () => {
   it("lists the current urgencies by label when the chosen one is gone", () => {
     const { content } = render({ reason: "invalid-urgency" });
     expect(content).toContain("Blocking, In cycle, Cool-down");
+    for (const retired of config.retiredUrgencies) expect(content).not.toContain(retired.label);
   });
 
   it("names the URL cap and says the link was not shortened for the user", () => {
@@ -134,7 +135,7 @@ describe("retryCustomId", () => {
 });
 
 describe("renderRejection — a level with no emoji", () => {
-  const noEmoji = {
+  const blockingWithEmoji = {
     ...config,
     urgencies: config.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
@@ -144,7 +145,7 @@ describe("renderRejection — a level with no emoji", () => {
       rejection: { reason: "invalid-urgency" },
       values,
       stashKey: "i-1",
-      config: noEmoji,
+      config: blockingWithEmoji,
     });
     expect(content).toContain("🔥 Blocking, In cycle, Cool-down");
   });

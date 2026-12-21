@@ -4,6 +4,8 @@ Date: 2026-11-13
 Status: approved 2026-11-13
 Builds on: `master` at c2df8e7 (teams retired, schema version 8).
 
+> **Urgency keys have changed since this spec.** The keys are now `blocking`, `inCycle` and `coolDown`. The `soon` and `thisWeek` keys shown in the HTTP contract below are retired: the API and the modal reject them, and they survive only as display labels on records filed under them. See `2026-12-18-shape-up-urgency-levels-design.md`.
+
 ## Intent
 
 The team works mainly in Claude Code. Today, asking for a review means leaving Claude Code, opening Discord, running `/review-request` and filling in the modal. We want a developer to be able to say "request a review on this" in Claude Code (or have Claude offer it when a PR is ready) and have it appear in the reviews channel exactly as if they had used the slash command, credited to them.

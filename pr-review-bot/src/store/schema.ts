@@ -1,5 +1,4 @@
 import type { PrRecord } from "../core/record.js";
-import { canonicalUrgencyKey, LEGACY_URGENCY_KEYS } from "../core/urgency.js";
 import { emptyStats, type StatsState } from "../core/stats/types.js";
 import { CURRENT_SCHEMA_VERSION, type Meta, type StashedSubmission, type StoreState } from "./types.js";
 
@@ -39,9 +38,7 @@ type StoredStashedSubmission = Omit<StashedSubmission, "values"> & {
  * `prdThreadId`, so records before it carry it; version 6 removed `source`, so
  * records before it carry it; version 7 added the five per-round fields, so
  * records before it lack them; version 8 retired `team`, so records before it
- * carry a real one (from 8 on it is only ever the `null` tombstone); version 9
- * renamed the urgency keys `soon` and `thisWeek`, so records before it can
- * carry them.
+ * carry a real one (from 8 on it is only ever the `null` tombstone).
  */
 type StoredRecord = Omit<
   PrRecord,
@@ -53,9 +50,7 @@ type StoredRecord = Omit<
   | "roundClaimsDropped"
   | "roundReRequests"
   | "roundPendingEntryId"
-  | "urgency"
 > & {
-  urgency: PrRecord["urgency"] | "soon" | "thisWeek";
   roundStartedAt?: number | null;
   roundFirstClaimedAt?: number | null;
   roundClaimsDropped?: number;
@@ -274,18 +269,6 @@ export function migrateState(stored: StoredState): StoreState {
     state = { ...stripRetiredTeam(state), schemaVersion: 8 };
   }
 
-  // 8 → 9: the urgency levels became Blocking / In cycle / Cool-down (issue
-  // #6), and the keys `soon` and `thisWeek` became `inCycle` and `coolDown`,
-  // on every record and every stashed retry's values. Old-build Workers keep
-  // calling this Durable Object while a deploy rolls out. One that reads a new
-  // key finds no level for it, which every reader already handles (the row
-  // shows no label until the next new-build tick), so nothing breaks. One that
-  // sends an old key gets it saved, and the re-run below renames it on the
-  // next load.
-  if (state.schemaVersion === 8) {
-    state = { ...renameLegacyUrgency(state), schemaVersion: 9 };
-  }
-
   // Every version, every load: the same strips again. An old-build tick that
   // was already running when the deploy landed can still commit through the new
   // Durable Object — writing a full `prdCache` back with `setMeta`, a
@@ -310,7 +293,7 @@ export function migrateState(stored: StoredState): StoreState {
   // of this re-run resets. The scanned-record half re-runs too, so that
   // dropping those records does not rest on `applyOne` continuing to reject
   // `upsertScanned`.
-  state = renameLegacyUrgency(stripRetiredTeam(stripRetiredScan(stripRetiredPrd(state))));
+  state = stripRetiredTeam(stripRetiredScan(stripRetiredPrd(state)));
 
   // Sound because the last step above produces CURRENT_SCHEMA_VERSION, and
   // anything higher was refused before the chain ran.
@@ -396,32 +379,6 @@ function stripRetiredTeam(state: MigratingState): MigratingState {
   for (const [key, entry] of Object.entries(state.meta.retryStash ?? {})) {
     const { team: _team, ...values } = entry.values;
     retryStash[key] = { ...entry, values };
-  }
-  return { ...state, records, meta: { ...state.meta, retryStash } };
-}
-
-/**
- * Renames the retired urgency keys (`soon` → `inCycle`, `thisWeek` →
- * `coolDown`) on every record and every stashed retry's values. Runs on every
- * load like the strips, so a retired key an old build saves during the rollout
- * is renamed on the next load.
- */
-function renameLegacyUrgency(state: MigratingState): MigratingState {
-  // Skipped on clean state for the same reason as `stripRetiredPrd`.
-  const isLegacy = (key: string | null): boolean => key !== null && Object.hasOwn(LEGACY_URGENCY_KEYS, key);
-  const dirty =
-    Object.values(state.records).some((record) => isLegacy(record.urgency)) ||
-    Object.values(state.meta.retryStash ?? {}).some((entry) => isLegacy(entry.values.urgency));
-  if (!dirty) return state;
-
-  const records: Record<string, StoredRecord> = {};
-  for (const [id, record] of Object.entries(state.records)) {
-    records[id] =
-      record.urgency === null ? record : { ...record, urgency: canonicalUrgencyKey(record.urgency) as PrRecord["urgency"] };
-  }
-  const retryStash: Record<string, StoredStashedSubmission> = {};
-  for (const [key, entry] of Object.entries(state.meta.retryStash ?? {})) {
-    retryStash[key] = { ...entry, values: { ...entry.values, urgency: canonicalUrgencyKey(entry.values.urgency) } };
   }
   return { ...state, records, meta: { ...state.meta, retryStash } };
 }

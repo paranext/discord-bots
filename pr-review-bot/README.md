@@ -24,12 +24,16 @@ the list updates that entry instead of adding a second one.
 The urgency says what is waiting on the review, using the words of our Shape
 Up cycles. The list is sorted in this order:
 
-- **Blocking**: drop what you're doing. Something concrete is stuck until this
-  is reviewed. Needs a note saying what is blocked; the note shows under the
+- **Blocking**: something is stuck until this is reviewed, so reviewers pick
+  it up first. Needs a note saying what is blocked; the note shows under the
   row in the list.
 - **In cycle**: this cycle's work is waiting on it.
 - **Cool-down**: side work that no cycle depends on. It is still expected to
-  be reviewed within the week, not saved for the next cool-down.
+  be reviewed within a week, not saved for the next cool-down.
+
+Requests filed before these levels, as Soon or This week, keep that label in
+the list and sort with In cycle and Cool-down respectively. Those two levels
+can no longer be chosen.
 
 **A pasted link on its own is not tracked.** The bot doesn't read channel
 messages, so a PR link posted without the command never reaches the list.
