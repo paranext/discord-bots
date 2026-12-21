@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { config as baseConfig, type UrgencyLevel } from "../../config/config.js";
 import {
+  displayedUrgencyLevel,
   noteRequiredLevel,
-  urgencyEmojiFor,
+  urgencyMarkFor,
   urgencyFor,
   urgencyLevel,
   urgencyText,
@@ -16,14 +17,16 @@ const WITH_EMOJI: UrgencyLevel = {
   key: "blocking",
   emoji: "🔥",
   label: "Blocking",
+  description: "Something is stuck until this is reviewed. Needs a note.",
   rank: 0,
   requiresNote: true,
 };
 
 const WITHOUT_EMOJI: UrgencyLevel = {
-  key: "soon",
+  key: "inCycle",
   emoji: null,
-  label: "Soon",
+  label: "In cycle",
+  description: "This cycle's work is waiting on it.",
   rank: 1,
   requiresNote: false,
 };
@@ -47,34 +50,51 @@ describe("urgencyText", () => {
   });
 
   it("returns the bare label with no leading space when the emoji is null", () => {
-    expect(urgencyText(WITHOUT_EMOJI)).toBe("Soon");
+    expect(urgencyText(WITHOUT_EMOJI)).toBe("In cycle");
   });
 
   it("bolds the label only, leaving the emoji outside the markdown", () => {
     expect(urgencyText(WITH_EMOJI, { bold: true })).toBe("🔥 **Blocking**");
-    expect(urgencyText(WITHOUT_EMOJI, { bold: true })).toBe("**Soon**");
+    expect(urgencyText(WITHOUT_EMOJI, { bold: true })).toBe("**In cycle**");
   });
 });
 
-describe("urgencyEmojiFor", () => {
-  it("returns the emoji on its own when the record's level has one", () => {
-    expect(urgencyEmojiFor(rec({ urgency: "blocking" }), baseConfig)).toBe("🔥");
+describe("urgencyMarkFor", () => {
+  const withEmoji = {
+    ...baseConfig,
+    urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
+  };
+
+  it("returns the label when the level has no emoji, so a claimed row still says how urgent it is", () => {
+    expect(urgencyMarkFor(rec({ urgency: "blocking" }), baseConfig)).toBe("Blocking");
   });
 
-  it("returns null — never the label's first word — when the level's emoji is null", () => {
-    // The previous implementation recovered the emoji with
-    // `urgencyText(level).split(" ")[0]`, which silently yields "Soon" here.
-    expect(urgencyEmojiFor(rec({ urgency: "soon" }), baseConfig)).toBeNull();
+  it("returns the emoji alone when the level has one", () => {
+    expect(urgencyMarkFor(rec({ urgency: "blocking" }), withEmoji)).toBe("🔥");
   });
 
   it("returns null for a record with no urgency", () => {
-    expect(urgencyEmojiFor(rec({ urgency: null }), baseConfig)).toBeNull();
+    expect(urgencyMarkFor(rec({ urgency: null }), baseConfig)).toBeNull();
+  });
+
+  it("returns a retired level's emoji, or its label when it has none", () => {
+    expect(urgencyMarkFor(rec({ urgency: "soon" }), baseConfig)).toBe("Soon");
+    expect(urgencyMarkFor(rec({ urgency: "thisWeek" }), baseConfig)).toBe("🧊");
+  });
+
+  it("returns null for a key the config no longer lists", () => {
+    expect(urgencyMarkFor(rec({ urgency: "retired" as never }), baseConfig)).toBeNull();
   });
 });
 
 describe("urgencyLevel", () => {
   it("finds the level matching a key", () => {
-    expect(urgencyLevel("thisWeek", baseConfig)?.key).toBe("thisWeek");
+    expect(urgencyLevel("coolDown", baseConfig)?.key).toBe("coolDown");
+  });
+
+  it("does not resolve a retired key, so a submission cannot choose one", () => {
+    expect(urgencyLevel("soon", baseConfig)).toBeNull();
+    expect(urgencyLevel("thisWeek", baseConfig)).toBeNull();
   });
 
   it("returns null for no key and for a key the config does not list", () => {
@@ -106,5 +126,21 @@ describe("urgencyFor", () => {
 
   it("returns null for an urgency key the config no longer lists", () => {
     expect(urgencyFor(rec({ urgency: "retired" as never }), baseConfig)).toBeNull();
+  });
+});
+
+describe("displayedUrgencyLevel", () => {
+  it("resolves an offered key to the offered level", () => {
+    expect(displayedUrgencyLevel("inCycle", baseConfig)?.label).toBe("In cycle");
+  });
+
+  it("resolves a retired key to the retired level, as it was labelled when filed", () => {
+    expect(displayedUrgencyLevel("soon", baseConfig)).toMatchObject({ label: "Soon", emoji: null });
+    expect(displayedUrgencyLevel("thisWeek", baseConfig)).toMatchObject({ label: "This week", emoji: "🧊" });
+  });
+
+  it("returns null for no key and for a key neither list has", () => {
+    expect(displayedUrgencyLevel(null, baseConfig)).toBeNull();
+    expect(displayedUrgencyLevel("urgent", baseConfig)).toBeNull();
   });
 });

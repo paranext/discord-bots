@@ -14,7 +14,7 @@ import {
 function submitted(over: Partial<Record<string, string>> = {}) {
   const values = {
     url: "https://github.com/paranext/paranext-core/pull/9",
-    urgency: "soon",
+    urgency: "inCycle",
     note: "",
     ...over,
   };
@@ -27,7 +27,7 @@ function submitted(over: Partial<Record<string, string>> = {}) {
 
 describe("collectValues", () => {
   it("walks the tree, reading both text `value` and select `values`", () => {
-    expect(collectValues(submitted())).toMatchObject({ url: expect.any(String), urgency: "soon" });
+    expect(collectValues(submitted())).toMatchObject({ url: expect.any(String), urgency: "inCycle" });
   });
 
   it("reads an action-row-wrapped payload identically", () => {
@@ -103,6 +103,21 @@ describe("parseSubmission", () => {
     if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
   });
 
+  it("rejects a retired urgency key, which a form opened before the levels changed can still send", () => {
+    for (const urgency of ["soon", "thisWeek"]) {
+      const result = parseSubmission(submitted({ urgency }), config);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
+      // Handed back as sent, for the retry form and the echoed values.
+      expect(result.values.urgency).toBe(urgency);
+    }
+  });
+
+  it("rejects a retired urgency key from the HTTP API's plain object too", () => {
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "thisWeek", note: "" }, config);
+    expect(result).toMatchObject({ ok: false, rejection: { reason: "invalid-urgency" } });
+  });
+
   it("rejects blocking urgency with an empty note", () => {
     const result = parseSubmission(submitted({ urgency: "blocking" }), config);
     if (!result.ok) expect(result.rejection).toEqual({ reason: "note-required" });
@@ -150,7 +165,7 @@ describe("parseSubmission", () => {
 
 describe("validateSubmission", () => {
   it("accepts a plain object with the three field ids", () => {
-    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "soon", note: "" }, config);
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "inCycle", note: "" }, config);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.pr.number).toBe(1);
   });

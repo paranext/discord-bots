@@ -119,7 +119,7 @@ describe("API key lifecycle", () => {
       new Request("https://bot/review-request", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ url: URL_OK, urgency: "soon" }),
+        body: JSON.stringify({ url: URL_OK, urgency: "inCycle" }),
       }),
       { store, config: () => config, rest, credentials, now: () => NOW, guildId: GUILD, waitUntil: () => {} },
     );

@@ -41,10 +41,10 @@ describe("renderRejection", () => {
     expect(content).toContain("cannot see");
   });
 
-  it("lists the current urgencies, with their emoji, when the chosen one is gone", () => {
+  it("lists the current urgencies by label when the chosen one is gone", () => {
     const { content } = render({ reason: "invalid-urgency" });
-    for (const level of config.urgencies) expect(content).toContain(level.label);
-    expect(content).toContain(config.urgencies[0]!.emoji);
+    expect(content).toContain("Blocking, In cycle, Cool-down");
+    for (const retired of config.retiredUrgencies) expect(content).not.toContain(retired.label);
   });
 
   it("names the URL cap and says the link was not shortened for the user", () => {
@@ -57,7 +57,7 @@ describe("renderRejection", () => {
   });
 
   it("says the note is required for blocking, and why the modal could not", () => {
-    expect(render({ reason: "note-required" }).content).toContain("🔥");
+    expect(render({ reason: "note-required" }).content).toContain("**Blocking**");
   });
 
   it("echoes the submitted values inline so a late-returning user can copy them", () => {
@@ -135,9 +135,9 @@ describe("retryCustomId", () => {
 });
 
 describe("renderRejection — a level with no emoji", () => {
-  const noEmoji = {
+  const blockingWithEmoji = {
     ...config,
-    urgencies: config.urgencies.map((u) => (u.key === "soon" ? { ...u, emoji: null } : u)),
+    urgencies: config.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
   it("lists a no-emoji level by its bare label, with no leading space", () => {
@@ -145,9 +145,9 @@ describe("renderRejection — a level with no emoji", () => {
       rejection: { reason: "invalid-urgency" },
       values,
       stashKey: "i-1",
-      config: noEmoji,
+      config: blockingWithEmoji,
     });
-    expect(content).toContain("🔥 Blocking, Soon, 🧊");
+    expect(content).toContain("🔥 Blocking, In cycle, Cool-down");
   });
 });
 

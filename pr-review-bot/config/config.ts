@@ -1,21 +1,50 @@
-export type UrgencyKey = "blocking" | "soon" | "thisWeek";
+export type UrgencyKey = "blocking" | "inCycle" | "coolDown";
 
-export interface UrgencyLevel {
-  key: UrgencyKey;
-  /** Null renders the label alone. Not every level earns an icon: the scheme is
-   *  🔥 for "review this now" and 🧊 for "this can wait", and a third icon
-   *  competing with those two would flatten the distinction they exist to draw. */
+/** Keys no longer offered or accepted. Records already filed under one keep
+ *  it, and keep displaying it: see `Config.retiredUrgencies`. */
+export type RetiredUrgencyKey = "soon" | "thisWeek";
+
+/** Any key a stored record can carry. */
+export type StoredUrgencyKey = UrgencyKey | RetiredUrgencyKey;
+
+/** What it takes to show a level: shared by offered and retired levels. */
+interface UrgencyDisplay {
+  /** Null renders the label alone, and spots with room for only a short mark
+   *  (claimed rows, claim/resolve menu options) show the label instead. No
+   *  offered level has an icon: the labels name what is waiting, and a mix of
+   *  icons and plain labels reads worse than plain labels throughout. Kept so a
+   *  level can still carry one, and because a retired level shows the one it
+   *  was filed under. */
   emoji: string | null;
   label: string;
   /** Lower sorts first. Null urgency ranks below every level. */
   rank: number;
+}
+
+export interface UrgencyLevel extends UrgencyDisplay {
+  key: UrgencyKey;
+  /** One line under the option in the request form, saying what the level
+   *  means. Capped at 100 characters by Discord. Shown only in the form:
+   *  everywhere else the label alone is enough. */
+  description: string;
   requiresNote: boolean;
+}
+
+/** A level that is display-only: never offered in the form, never accepted on
+ *  submit, but still rendered for the records filed under it. */
+export interface RetiredUrgencyLevel extends UrgencyDisplay {
+  key: RetiredUrgencyKey;
 }
 
 export interface Config {
   allowedChannelIds: string[];
   digestChannelId: string;
+  /** The levels the form offers and a submission may choose. */
   urgencies: UrgencyLevel[];
+  /** Levels no longer offered or accepted, kept only so records already filed
+   *  under them still show their original label until they age out. Each ranks
+   *  with the offered level that replaced it. */
+  retiredUrgencies: RetiredUrgencyLevel[];
   claimEmoji: string;
   staleClaimMs: number;
   refreshIntervalMs: number;
@@ -75,9 +104,40 @@ export const config: Config = {
   /** Placeholder, as above. */
   digestChannelId: "REPLACE_WITH_REVIEW_CHANNEL_ID",
   urgencies: [
-    { key: "blocking", emoji: "🔥", label: "Blocking", rank: 0, requiresNote: true },
-    { key: "soon", emoji: null, label: "Soon", rank: 1, requiresNote: false },
-    { key: "thisWeek", emoji: "🧊", label: "This week", rank: 2, requiresNote: false },
+    // The note requirement rides on Blocking's description, not on the note
+    // field: the field's `required` is static in a payload Discord renders
+    // before any choice is made, so the rule is enforced on submit and the
+    // option is the only place a user can be warned in advance.
+    {
+      key: "blocking",
+      emoji: null,
+      label: "Blocking",
+      description: "Something is stuck until this is reviewed. Needs a note.",
+      rank: 0,
+      requiresNote: true,
+    },
+    {
+      key: "inCycle",
+      emoji: null,
+      label: "In cycle",
+      description: "This cycle's work is waiting on it.",
+      rank: 1,
+      requiresNote: false,
+    },
+    // Says "within a week" because a level that reads as "wait for the next
+    // cool-down" is one nobody picks, and those PRs rot.
+    {
+      key: "coolDown",
+      emoji: null,
+      label: "Cool-down",
+      description: "Side work, not part of the cycle. Still reviewed within a week.",
+      rank: 2,
+      requiresNote: false,
+    },
+  ],
+  retiredUrgencies: [
+    { key: "soon", emoji: null, label: "Soon", rank: 1 },
+    { key: "thisWeek", emoji: "🧊", label: "This week", rank: 2 },
   ],
   claimEmoji: "code_review:1075535230087221248",
   staleClaimMs: 2 * DAY,

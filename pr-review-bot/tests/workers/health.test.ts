@@ -35,7 +35,7 @@ function record(number: number, overrides: Partial<PrRecord> = {}): PrRecord {
       prAuthorLogin: "jolie",
       isDraft: false,
     }),
-    urgency: "soon",
+    urgency: "inCycle",
     ...overrides,
   };
 }

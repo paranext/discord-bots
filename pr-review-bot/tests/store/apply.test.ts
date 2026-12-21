@@ -15,7 +15,7 @@ const DAY = 24 * HOUR;
 const ID = "paranext/paranext-core/2695";
 const PR = { owner: "paranext", repo: "paranext-core", number: 2695 };
 const FIELDS: RequestFields = {
-  urgency: "soon",
+  urgency: "inCycle",
   note: "",
   requesterId: "u-1",
   requesterName: "Jolie",
@@ -539,7 +539,7 @@ describe("emptyState", () => {
   });
 });
 
-const VALUES = { url: "https://x", urgency: "soon", note: "" };
+const VALUES = { url: "https://x", urgency: "inCycle", note: "" };
 
 describe("setRequestMessageId", () => {
   it("writes the message id without moving lastRequestedAt or requestCount", () => {

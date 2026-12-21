@@ -52,6 +52,33 @@ describe("buildRequestModal", () => {
     expect(field(modal, FIELD_IDS.note).component["required"]).toBe(false);
   });
 
+  it("offers each level by its label, with its meaning as the option's subtitle, in rank order", () => {
+    const options = field(buildRequestModal(config), FIELD_IDS.urgency).component["options"] as {
+      value: string;
+      label: string;
+      description?: string;
+    }[];
+    expect(options.map((o) => o.value)).toEqual(["blocking", "inCycle", "coolDown"]);
+    for (const level of config.urgencies) {
+      const option = options.find((o) => o.value === level.key);
+      expect(option?.label).toBe(level.label);
+      expect(option?.description).toBe(level.description);
+    }
+  });
+
+  it("never offers a retired level", () => {
+    const options = field(buildRequestModal(config), FIELD_IDS.urgency).component["options"] as { value: string }[];
+    for (const retired of config.retiredUrgencies) expect(options.map((o) => o.value)).not.toContain(retired.key);
+  });
+
+  it("reopens a stash holding a retired key with no option preselected", () => {
+    const modal = buildRequestModal(config, { url: "https://github.com/paranext/paranext-core/pull/9", urgency: "soon", note: "n" });
+    const options = field(modal, FIELD_IDS.urgency).component["options"] as { value: string; default?: boolean }[];
+    expect(options.map((o) => o.value)).toEqual(["blocking", "inCycle", "coolDown"]);
+    expect(options.some((o) => o.default === true)).toBe(false);
+    expect(field(modal, FIELD_IDS.url).component["value"]).toBe("https://github.com/paranext/paranext-core/pull/9");
+  });
+
   it("prefills the text inputs and marks the chosen select options default", () => {
     const modal = buildRequestModal(config, PREFILL);
     expect(field(modal, FIELD_IDS.url).component["value"]).toBe("https://github.com/paranext/paranext-core/pull/9");
@@ -90,6 +117,7 @@ describe("buildRequestModal", () => {
           key: "blocking",
           emoji: "🔥",
           label: "L".repeat(400),
+          description: "D".repeat(400),
           rank: 0,
           requiresNote: true,
         },
@@ -97,7 +125,7 @@ describe("buildRequestModal", () => {
     };
     const modal = buildRequestModal(longConfig, {
       url: "u".repeat(5000),
-      urgency: "soon",
+      urgency: "inCycle",
       note: "x".repeat(5000),
     });
 
@@ -134,9 +162,9 @@ describe("buildRequestModal", () => {
 });
 
 describe("buildRequestModal — urgency option labels", () => {
-  const noEmoji: Config = {
+  const blockingWithEmoji: Config = {
     ...config,
-    urgencies: config.urgencies.map((u) => (u.key === "soon" ? { ...u, emoji: null } : u)),
+    urgencies: config.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
   function urgencyOptions(cfg: Config) {
@@ -147,11 +175,11 @@ describe("buildRequestModal — urgency option labels", () => {
   }
 
   it("labels a no-emoji level with its bare label, with no leading space", () => {
-    expect(urgencyOptions(noEmoji).find((o) => o.value === "soon")?.label).toBe("Soon");
+    expect(urgencyOptions(blockingWithEmoji).find((o) => o.value === "inCycle")?.label).toBe("In cycle");
   });
 
   it("keeps the emoji on levels that have one", () => {
-    expect(urgencyOptions(noEmoji).find((o) => o.value === "blocking")?.label).toBe("🔥 Blocking");
+    expect(urgencyOptions(blockingWithEmoji).find((o) => o.value === "blocking")?.label).toBe("🔥 Blocking");
   });
 
   it("derives the note hint from the level that requires one, rather than hardcoding it", () => {

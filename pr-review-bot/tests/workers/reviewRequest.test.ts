@@ -151,7 +151,7 @@ function deps(store: Store, now = NOW): RequestDeps {
 function submission(over: Record<string, string> = {}) {
   // `prd` is deliberately still sent: a modal opened before the PRD field was
   // removed submits it, and every test here proves it is ignored.
-  const v = { url: URL_OK, urgency: "soon", prd: "none", note: "", ...over };
+  const v = { url: URL_OK, urgency: "inCycle", prd: "none", note: "", ...over };
   return {
     id: "i-1",
     token: "tok",
@@ -430,6 +430,23 @@ describe("handleRetryButton", () => {
     const response = await handleRetryButton({ id: "x", member: { user: { id: "u-1", username: "j" } } }, "request:retry:i-1", deps(store));
     expect(response.type).toBe(9);
     expect(JSON.stringify(response.data)).toContain("blocking");
+  });
+
+  it("rejects a retired urgency from a form opened before the levels changed, and reopens it with nothing preselected", async () => {
+    const store = new MemoryStore(config, publisher());
+    await finishSubmit(submission({ urgency: "soon" }), deps(store));
+
+    expect(githubSpy).not.toHaveBeenCalled();
+    expect(Object.keys((await store.readState()).records)).toHaveLength(0);
+    expect(edited[0]?.content).toContain("pick one of: Blocking, In cycle, Cool-down.");
+    expect(edited[0]?.content).not.toContain("Soon");
+
+    const response = await handleRetryButton({ id: "x", member: { user: { id: "u-1", username: "j" } } }, "request:retry:i-1", deps(store));
+    expect(response.type).toBe(9);
+    const urgency = (response.data?.components as { component: { custom_id: string; options?: { value: string; default?: boolean }[] } }[])
+      .find((c) => c.component.custom_id === "urgency")!.component.options!;
+    expect(urgency.map((o) => o.value)).toEqual(["blocking", "inCycle", "coolDown"]);
+    expect(urgency.some((o) => o.default === true)).toBe(false);
   });
 
   // The spec asks for a reopened, empty modal "with a note saying so". This

@@ -42,16 +42,19 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
 
 3. **Fill in what's missing.**
    - **Urgency** is one of these keys:
-     - `soon`: the default when nothing is said.
-     - `thisWeek`: when the developer signalled there's no rush.
-     - `blocking`: only when the conversation names something concrete waiting on this PR (a release, a teammate, a broken build). Then the note must say what is blocked. Never guess Blocking; it pings people hardest. The bot rejects `blocking` without a note.
+     - `inCycle` (In cycle: this cycle's work is waiting on it).
+     - `coolDown` (Cool-down: side work, not part of the cycle, still reviewed within a week).
+     - `blocking`: see below.
+
+     There is no default between In cycle and Cool-down: picking In cycle by habit would push cool-down work above the cycle work it is meant to rank below. Infer the level from the PR and the conversation: a cycle pitch, a cycle ticket or the cycle's scope points to `inCycle`; side work, a bug fix or cleanup outside the cycle, or a mention of cool-down points to `coolDown`. When you infer it, give the reason in a few words in the summary line (step 4) so the developer can correct it. When nothing points either way, ask the developer which it is before showing the summary line; don't guess.
+   - **Blocking** (`blocking`): only when the conversation names something concrete waiting on this PR (a release, a teammate, a broken build). Then the note must say what is blocked. Never guess Blocking; it pings people hardest. The bot rejects `blocking` without a note.
    - **Note:** one line drawn from the PR and the conversation: what changed and where to start reading. Keep it under 400 characters; the channel post clips notes at 400.
 
 4. **Show one line.** For example:
 
-   `Requesting review: <title> · Soon · "<note>"`
+   `Requesting review: <title> · In cycle (cycle pitch named above) · "<note>"`
 
-   For a draft: `Requesting review: <title> (draft) · Soon · "<note>"`. Use the urgency's label (Blocking, Soon, This week) in the line. The developer can change any part in their reply. If this PR was already requested earlier in the conversation, say that sending again clears any reviewer's claim and pings the channel again.
+   For a draft: `Requesting review: <title> (draft) · In cycle · "<note>"`. Use the urgency's label (Blocking, In cycle, Cool-down) in the line. Put the reason in parentheses after the label when you inferred the level; leave it out when the developer stated it. The developer can change any part in their reply. If this PR was already requested earlier in the conversation, say that sending again clears any reviewer's claim and pings the channel again.
 
    Claude Code's permission prompt on the next step is the developer's yes: this plugin's hook forces that prompt for any command that names the key variable (`PR_REVIEW_BOT_KEY`). If you can't be sure the permission prompt will appear (for example in bypass permissions mode), wait for an explicit yes in chat before sending.
 
@@ -59,7 +62,7 @@ This needs a Bash shell. On Windows, Claude Code uses Git Bash for it; always us
 
    ```bash
    curl -sS -H "Authorization: Bearer $PR_REVIEW_BOT_KEY" -H "Content-Type: application/json" --data-binary @- -w '\nHTTP %{http_code}\n' "${PR_REVIEW_BOT_URL%/}/review-request" <<'PRB_BODY'
-   {"url": "https://github.com/owner/repo/pull/123", "urgency": "soon", "note": "What changed and where to start reading"}
+   {"url": "https://github.com/owner/repo/pull/123", "urgency": "inCycle", "note": "What changed and where to start reading"}
    PRB_BODY
    ```
 
