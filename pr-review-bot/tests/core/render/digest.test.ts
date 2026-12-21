@@ -177,11 +177,9 @@ describe("renderDigest — per-person data stays out", () => {
     claimedAt: NOW - 4 * DAY,
   });
 
-  // Task 2: claimed rows fall back to the label when a level has no emoji.
-  it.skip("shows the claimer and the urgency they came with", () => {
+  it("shows the claimer and the urgency they came with", () => {
     const body = renderDigest({ records: [claimed], ...FRESH }).embeds.map((e) => e.description).join("\n");
-    expect(body).toContain("Katherine");
-    expect(body).toContain("🔥");
+    expect(body).toContain("Katherine · Blocking");
   });
 
   it("shows 'someone' when a claimed row's claimer display name is unknown", () => {
@@ -620,18 +618,29 @@ describe("renderDigest — a level with no emoji", () => {
     expect(result.embeds[0]?.description).not.toContain(" In cycle ·");
   });
 
-  it("omits the urgency from a claimed row rather than printing the label's first word", () => {
-    // The emoji-only slot on a claimed row previously came from splitting
-    // "Soon" on its first space, which put the WORD "Soon" where an emoji goes.
+  it("ends a claimed row with the label when the level has no emoji", () => {
+    // Claimed rows once showed the emoji alone, so a level without one looked
+    // the same as no urgency at all. Every level is plain now (issue #6).
     const claimed = rec(2, {
-      urgency: "inCycle",
+      urgency: "coolDown",
+      claimedBy: "u-9",
+      claimedByName: "Katherine",
+      claimedAt: NOW - HOUR,
+      claimSource: "menu" as const,
+    });
+    const body = renderDigest({ records: [claimed], ...FRESH_NO_EMOJI }).embeds.map((e) => e.description).join("\n");
+    expect(body).toContain("👀 [PT-2 Some change](https://github.com/paranext/paranext-core/pull/2) · Katherine · Cool-down");
+  });
+
+  it("ends a claimed row with the emoji alone when the level has one", () => {
+    const claimed = rec(3, {
+      urgency: "blocking",
       claimedBy: "u-9",
       claimedByName: "Sam",
       claimedAt: NOW - HOUR,
       claimSource: "menu" as const,
     });
-    const result = renderDigest({ records: [claimed], ...FRESH_NO_EMOJI });
-    const body = result.embeds.map((e) => e.description).join("\n");
-    expect(body).toContain("👀 [PT-2 Some change](https://github.com/paranext/paranext-core/pull/2) · Sam");
+    const body = renderDigest({ records: [claimed], ...FRESH_NO_EMOJI }).embeds.map((e) => e.description).join("\n");
+    expect(body).toContain("· Sam · 🔥");
   });
 });

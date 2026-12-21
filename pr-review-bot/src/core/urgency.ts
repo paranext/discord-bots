@@ -49,14 +49,18 @@ export function urgencyText(level: UrgencyLevel, options: { bold?: boolean } = {
   return level.emoji === null ? label : `${level.emoji} ${label}`;
 }
 
-/** The record's urgency emoji alone, or null — for a record with no urgency AND
- *  for a level with no emoji. Never falls back to part of the label.
+/** The shortest mark for the record's urgency, for spots with little room
+ *  (claimed rows, claim/resolve menu options): the level's emoji if it has one,
+ *  otherwise its whole label — never part of it. Null only for a record with no
+ *  urgency or a key the config no longer lists.
  *
- *  Used where only the icon fits (claimed rows, menu options), so there a level
- *  with no emoji looks the same as no urgency. That is accepted: by then the PR
- *  is claimed or already sorted, and only 🔥 / 🧊 still carry an instruction. */
-export function urgencyEmojiFor(record: PrRecord, config: Config): string | null {
-  return urgencyFor(record, config)?.emoji ?? null;
+ *  Falls back to the label because these spots once showed the emoji alone, so
+ *  a level without one looked the same as no urgency, and a claimed Blocking PR
+ *  must still read as Blocking (issue #6). */
+export function urgencyMarkFor(record: PrRecord, config: Config): string | null {
+  const level = urgencyFor(record, config);
+  if (level === null) return null;
+  return level.emoji ?? level.label;
 }
 
 /** The level whose selection requires a note, or null if none does. */

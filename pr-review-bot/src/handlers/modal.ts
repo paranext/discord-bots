@@ -97,15 +97,9 @@ export function buildRequestModal(config: Config, prefill?: SubmittedValues): In
         })),
         label("Urgency", undefined, select(
           FIELD_IDS.urgency,
-          config.urgencies.map((u) => ({
-            label: urgencyText(u),
-            value: u.key,
-            // The requirement rides on the OPTION that triggers it, not on the
-            // note field: the field's `required` is static in a payload Discord
-            // renders before any choice is made, so the rule is enforced on
-            // submit and this is the only place a user can be warned in advance.
-            ...(u.requiresNote ? { description: "Requires a note explaining what is blocked." } : {}),
-          })),
+          // The subtitle says what each level means. The note requirement is
+          // part of Blocking's: see the comment on `config.urgencies`.
+          config.urgencies.map((u) => ({ label: urgencyText(u), value: u.key, description: u.description })),
           prefill?.urgency ?? null,
         )),
         label("Note", noteHint(config), text(FIELD_IDS.note, {

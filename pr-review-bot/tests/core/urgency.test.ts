@@ -3,7 +3,7 @@ import { config as baseConfig, type UrgencyLevel } from "../../config/config.js"
 import {
   canonicalUrgencyKey,
   noteRequiredLevel,
-  urgencyEmojiFor,
+  urgencyMarkFor,
   urgencyFor,
   urgencyLevel,
   urgencyText,
@@ -59,20 +59,26 @@ describe("urgencyText", () => {
   });
 });
 
-describe("urgencyEmojiFor", () => {
-  // Task 2 replaces urgencyEmojiFor.
-  it.skip("returns the emoji on its own when the record's level has one", () => {
-    expect(urgencyEmojiFor(rec({ urgency: "blocking" }), baseConfig)).toBe("🔥");
+describe("urgencyMarkFor", () => {
+  const withEmoji = {
+    ...baseConfig,
+    urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
+  };
+
+  it("returns the label when the level has no emoji, so a claimed row still says how urgent it is", () => {
+    expect(urgencyMarkFor(rec({ urgency: "blocking" }), baseConfig)).toBe("Blocking");
   });
 
-  it("returns null — never the label's first word — when the level's emoji is null", () => {
-    // The previous implementation recovered the emoji with
-    // `urgencyText(level).split(" ")[0]`, which silently yields "Soon" here.
-    expect(urgencyEmojiFor(rec({ urgency: "inCycle" }), baseConfig)).toBeNull();
+  it("returns the emoji alone when the level has one", () => {
+    expect(urgencyMarkFor(rec({ urgency: "blocking" }), withEmoji)).toBe("🔥");
   });
 
   it("returns null for a record with no urgency", () => {
-    expect(urgencyEmojiFor(rec({ urgency: null }), baseConfig)).toBeNull();
+    expect(urgencyMarkFor(rec({ urgency: null }), baseConfig)).toBeNull();
+  });
+
+  it("returns null for a key the config no longer lists", () => {
+    expect(urgencyMarkFor(rec({ urgency: "retired" as never }), baseConfig)).toBeNull();
   });
 });
 

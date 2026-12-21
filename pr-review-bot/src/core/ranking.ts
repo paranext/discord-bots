@@ -1,6 +1,6 @@
 import type { Config, UrgencyKey } from "../../config/config.js";
 import { isOpen, recordId, type PrRecord } from "./record.js";
-import { urgencyEmojiFor, urgencyLevel } from "./urgency.js";
+import { urgencyFor, urgencyLevel } from "./urgency.js";
 
 export interface Row {
   record: PrRecord;
@@ -111,10 +111,11 @@ export function menuOptions(rendered: Row[], kind: "claim" | "resolve", config: 
       : rendered;
 
   return eligible.slice(0, 25).map((row) => {
-    // Emoji only, never the words: a select option's label is capped at 100
-    // characters and the title is the part that must survive.
-    const emoji = urgencyEmojiFor(row.record, config);
-    const prefix = emoji === null ? "" : `${emoji} `;
+    // The emoji alone when the level has one, else the label and a separator:
+    // a claimed Blocking PR must still read as Blocking. Both are short, so the
+    // title, the part that must survive the 100-character cap, keeps most of it.
+    const level = urgencyFor(row.record, config);
+    const prefix = level === null ? "" : level.emoji !== null ? `${level.emoji} ` : `${level.label} · `;
     // Says who holds it before anyone selects it, so the "already claimed"
     // reply is a confirmation rather than the first anyone hears of it.
     const holder = kind === "claim" && row.record.claimedBy !== null ? (row.record.claimedByName ?? "someone") : null;

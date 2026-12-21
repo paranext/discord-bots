@@ -52,6 +52,20 @@ describe("buildRequestModal", () => {
     expect(field(modal, FIELD_IDS.note).component["required"]).toBe(false);
   });
 
+  it("offers each level by its label, with its meaning as the option's subtitle, in rank order", () => {
+    const options = field(buildRequestModal(config), FIELD_IDS.urgency).component["options"] as {
+      value: string;
+      label: string;
+      description?: string;
+    }[];
+    expect(options.map((o) => o.value)).toEqual(["blocking", "inCycle", "coolDown"]);
+    for (const level of config.urgencies) {
+      const option = options.find((o) => o.value === level.key);
+      expect(option?.label).toBe(level.label);
+      expect(option?.description).toBe(level.description);
+    }
+  });
+
   it("prefills the text inputs and marks the chosen select options default", () => {
     const modal = buildRequestModal(config, PREFILL);
     expect(field(modal, FIELD_IDS.url).component["value"]).toBe("https://github.com/paranext/paranext-core/pull/9");

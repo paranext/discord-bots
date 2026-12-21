@@ -262,8 +262,30 @@ describe("menuOptions — a level with no emoji", () => {
     urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
-  it("starts the option label at the title, with no leading space", () => {
+  it("leads an option with the label when the level has no emoji", () => {
     const rows = rankRows([rec(1, { urgency: "inCycle" })], noEmoji);
+    expect(menuOptions(rows, "claim", noEmoji)[0]?.label).toBe("In cycle · PT-1 Title");
+  });
+
+  it("puts the claimed marker before the label on a claimed row in the claim menu", () => {
+    const rows = rankRows([rec(1, { urgency: "inCycle", claimedBy: "u1", claimedByName: "Katherine" })], noEmoji);
+    expect(menuOptions(rows, "claim", noEmoji)[0]?.label).toBe("👀 In cycle · PT-1 Title");
+  });
+
+  it("leads an option with the emoji alone when the level has one", () => {
+    const rows = rankRows([rec(1, { urgency: "blocking" })], noEmoji);
+    expect(menuOptions(rows, "claim", noEmoji)[0]?.label).toBe("🔥 PT-1 Title");
+  });
+
+  it("starts the option label at the title when the record has no urgency", () => {
+    const rows = rankRows([rec(1, { urgency: null })], noEmoji);
     expect(menuOptions(rows, "claim", noEmoji)[0]?.label).toBe("PT-1 Title");
+  });
+
+  it("keeps a long title's option within Discord's 100-character cap, label first", () => {
+    const record = { ...rec(1, { urgency: "coolDown" }), title: "T".repeat(200) };
+    const label = menuOptions(rankRows([record], noEmoji), "resolve", noEmoji)[0]!.label;
+    expect(label.length).toBeLessThanOrEqual(100);
+    expect(label.startsWith("Cool-down · TTT")).toBe(true);
   });
 });
