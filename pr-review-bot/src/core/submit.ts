@@ -1,6 +1,6 @@
 import type { Config } from "../../config/config.js";
 import { parsePrUrl, type ParsedPr, type ParseFailure } from "./urls.js";
-import { urgencyLevel } from "./urgency.js";
+import { canonicalUrgencyKey, urgencyLevel } from "./urgency.js";
 
 /**
  * A modal submission exactly as the user typed it, before any interpretation.
@@ -123,7 +123,10 @@ export function validateSubmission(raw: Record<string, string>, config: Config):
   // success path leaves the persisting path unbounded.
   const values: SubmittedValues = {
     url: rawUrl.slice(0, URL_MAX_LENGTH),
-    urgency: raw[FIELD_IDS.urgency] ?? "",
+    // Forms opened before the urgency rename, and older plugin copies, still
+    // send the retired keys; translated here so the record and any stash carry
+    // the new one.
+    urgency: canonicalUrgencyKey(raw[FIELD_IDS.urgency] ?? ""),
     note: (raw[FIELD_IDS.note] ?? "").slice(0, NOTE_MAX_LENGTH),
   };
 

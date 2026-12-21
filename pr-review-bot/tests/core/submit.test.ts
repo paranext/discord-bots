@@ -103,6 +103,22 @@ describe("parseSubmission", () => {
     if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
   });
 
+  it("accepts a form opened before the urgency rename, storing the new key", () => {
+    // A form opened before the deploy still offers the retired keys.
+    const soon = parseSubmission(submitted({ urgency: "soon" }), config);
+    expect(soon.ok).toBe(true);
+    expect(soon.values.urgency).toBe("inCycle");
+    const thisWeek = parseSubmission(submitted({ urgency: "thisWeek" }), config);
+    expect(thisWeek.ok).toBe(true);
+    expect(thisWeek.values.urgency).toBe("coolDown");
+  });
+
+  it("hands back the new key on a rejection, so the retry form preselects the renamed level", () => {
+    const result = parseSubmission(submitted({ url: "not a url", urgency: "thisWeek" }), config);
+    expect(result.ok).toBe(false);
+    expect(result.values.urgency).toBe("coolDown");
+  });
+
   it("rejects blocking urgency with an empty note", () => {
     const result = parseSubmission(submitted({ urgency: "blocking" }), config);
     if (!result.ok) expect(result.rejection).toEqual({ reason: "note-required" });

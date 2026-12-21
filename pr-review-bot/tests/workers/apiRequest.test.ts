@@ -238,6 +238,32 @@ describe("handleApiReviewRequest", () => {
     expect(postedTo).toEqual([config.digestChannelId]);
   });
 
+  it("accepts a retired urgency key from an older plugin copy and stores the new one", async () => {
+    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "soon" }), deps(store));
+
+    expect(response.status).toBe(201);
+    expect((await store.readState()).records[SLUG]?.urgency).toBe("inCycle");
+  });
+
+  it("rejects an unknown urgency, listing only the current keys", async () => {
+    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "urgent" }), deps(store));
+
+    expect(response.status).toBe(422);
+    expect(await bodyOf(response)).toMatchObject({
+      result: "rejected",
+      reason: "invalid-urgency",
+      message: "Unknown urgency. Use one of: blocking, inCycle, coolDown.",
+    });
+    expect(postedTo).toEqual([]);
+  });
+
+  it("still requires a note for blocking", async () => {
+    const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "blocking" }), deps(store));
+
+    expect(response.status).toBe(422);
+    expect(await bodyOf(response)).toMatchObject({ reason: "note-required" });
+  });
+
   it("returns 200 updated on a second request", async () => {
     await handleApiReviewRequest(post(key), deps(store));
     const response = await handleApiReviewRequest(post(key, { url: URL_OK, urgency: "blocking", note: "demo" }), deps(store));
