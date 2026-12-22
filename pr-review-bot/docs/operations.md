@@ -196,7 +196,9 @@ quietPeriods: [{ from: "2026-12-23", through: "2027-01-03" }],
   Central, if any PRs are waiting. Missed days are not sent later.
 - `npm test` rejects badly formatted dates, dates that don't exist and periods
   that end before they start.
-- Past entries change nothing, so delete them whenever convenient.
+- Past entries change nothing, so delete them whenever convenient. Deleting
+  the 2026 Christmas entry also means deleting the "is quiet over the 2026
+  Christmas break" test in `tests/core/config.test.ts`, which pins it.
 
 ## Adding a repo
 
