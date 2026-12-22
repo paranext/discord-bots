@@ -171,10 +171,11 @@ one date. **This is why it must be tracked here, by hand, and why a key
 rotated late is caught by whoever reads this document — not by any
 endpoint.**
 
-- **GitHub App private key created/last rotated:** _(fill in on first
-  deploy — see `docs/setup.md` step 6)_
-- **`GH_PUBLIC_TOKEN` expiry date:** _(fill in on first deploy — see
-  `docs/setup.md` step 8)_
+- **GitHub App private key created/last rotated:** 2026-12-15. Rotate it yearly:
+  next by 2027-12-15.
+- **`GH_PUBLIC_TOKEN` expiry date:** 2027-12-15. Renew it by 2027-11-15
+  (`docs/setup.md` step 8); a maintainer's calendar reminder tracks this
+  date, but nothing in the bot does.
 
 ## Pausing the daily reminder for a break
 
@@ -267,6 +268,61 @@ change locks everyone else out, and it degrades silently rather than loudly.
 - **Primary owner:** Jolie Rabideau (jolie_rabideau@sil.org)
 - **Second owner:** _(name here before go-live — this is a real gap
   until someone is named)_
+
+## Review requests from Claude Code (`POST /review-request`)
+
+Every answer from this route is JSON. A person's Claude Code skill reports
+these to them; this is what each one means to you. `/health` doesn't cover
+this route; look in Workers Logs.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| 201 / 200 | Created / updated an existing row. `posted: false` means no channel message was posted: usually the post failed and the record exists, or, rarely, the record changed before it could be posted. | Nothing, unless `posted: false` repeats: then check the bot's Discord permissions in the review channel. |
+| 400 | Body was not JSON with string `url` and `urgency` (and an optional string `note`). | A client bug. |
+| 401 | No key, a malformed one, or one the bot doesn't hold (replaced by a newer `/review-key`, or revoked). | The person runs `/review-key` again. |
+| 403 | Discord says the key's owner is not in the server (error 10007), and the key was deleted; or the owner is timed out, and the key was kept. The message says which. | Expected when someone leaves or is timed out. A timed-out person's key works again when the timeout ends. |
+| 405 | Not a POST. | A client bug. |
+| 413 | The body was over 16 KB (`MAX_BODY_BYTES`), by its `Content-Length` or once read. It is turned away before parsing. | A client bug. |
+| 422 | The request was refused for its own sake (merged, closed, not found, Blocking without a note, and so on). Same checks as the modal. | Nothing; the message says what to fix. |
+| 429 | The person made 20 requests in their fixed hour. A key re-issued by `/review-key` inherits the old key's window. `Retry-After` and the message say when. Every authenticated request counts, including rejected ones. | A runaway client loop if it repeats. |
+| 500 | An unexpected throw while recording the request, after which the record may have been written. The body says so. | Find the `apiRequestError` line in Workers Logs. The PR may already be tracked, so don't request it again blind. |
+| 503 | The bot could not confirm membership (see below); a rejection with `reason: "credential"` (the bot's own GitHub credential is failing); or a throw before anything was recorded, whose body says "Nothing was posted". A 503 counts toward the key's hourly limit when it comes after the key was counted: an unconfirmed membership, a `credential` rejection, or a throw after the key check (the channel config failing to load, or a store error while revoking a departed member's key). A throw while checking the key itself, or while setting up the request, comes before the count and does not. | For the last kind, find the log line in Workers Logs: `configError` (naming the bad binding) when the channel config failed to load, otherwise `apiRequestError`; a config failure is not also logged as `apiRequestError`. Otherwise see below. |
+
+**A burst of 503s** across different people means the bot cannot ask Discord
+whether they are members. Membership fails closed: any answer other than
+"member" or "Unknown Member" is a 503 and the key is kept. Check, in order,
+`DISCORD_GUILD_ID` (a wrong id makes Discord answer Unknown Guild, error
+10004), that the bot is still in the server, and Discord's status page. A
+`reason: "credential"` 503 is the GitHub credential: treat it like the
+*Rotating credentials* section. Nothing was posted in either case, so people
+can simply try again once it is fixed, and no one loses a key. Both kinds of
+503 still count toward the key's hourly limit: the count comes before the
+membership call on purpose, so a leaked key cannot drive unlimited Discord
+lookups.
+
+**A burst of 403s** means people left the server (a purge, or an
+offboarding). Each key is deleted as its owner is refused. Only a Discord
+"Unknown Member" answer revokes, so a 403 burst is never caused by a Discord
+outage or a bad `DISCORD_GUILD_ID` (those are 503s, which keep keys).
+
+### Revoking someone's key
+
+There is no list of keys. To remove a key, a member with Manage Server runs
+**`/review-key-revoke user:@member`** from any channel in the server. The reply
+is private and says whether there was a key. Their next request gets a 401.
+
+- **Removing someone from reviews:** revoke their key, *and* take away their
+  access to the review channels, or they can run `/review-key` for a new one.
+  A Discord timeout pauses their key on its own (403 until it ends), so a
+  short timeout needs no revoke.
+- **A key leaked:** if its owner is reachable, they run `/review-key`, which
+  replaces it at once. Otherwise revoke it; they can mint a new one later.
+- **Someone left the server:** nothing to do. Their key is deleted on its next
+  use.
+
+`/review-key-revoke` is registered for Manage Server only. If Integrations
+settings let others see it, the bot still refuses anyone without Manage Server
+or Administrator.
 
 ## Someone pasted a link instead of using the command
 

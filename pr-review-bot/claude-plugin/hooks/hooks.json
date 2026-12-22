@@ -1,0 +1,16 @@
+{
+  "description": "Forces Claude Code's permission prompt before any command that sends a review request",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/confirm-review-request.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

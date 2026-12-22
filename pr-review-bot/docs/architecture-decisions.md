@@ -316,6 +316,16 @@ refusing private repos at submit (`repository.isPrivate`) is the smallest fix.
   discuss a PR as well. It stays available as a server setting if habit-pasting
   becomes a real problem (`docs/operations.md`).
 
+**Amendment (2026-12-15).** The trigger above is met: the bot runs in the
+public Paratext Collaboration server, whose review channel is open to every
+member. Revisited and **kept**: private-repo PRs are still accepted. Being in
+the Discord server does not give anyone access to the repo, so a person
+without it cannot open the PR or act on it. Accepted with that: anyone in the
+server sees the title, author login and draft state a private PR's post
+shows, and can tell from the rejection whether a private repo or PR exists.
+`POST /review-request` (`adr-self-served-api-keys`) lets them check that from
+a script, 20 requests an hour per key.
+
 ## adr-store-command-interface
 
 **Context.** The store holds all mutable record state and must serialize
@@ -1137,3 +1147,163 @@ records are left as written.
   on this one.
 - *The bot at the repository root, restructured later* — the later move would
   re-touch every path, the workflows and the plugin install path.
+
+## adr-self-served-api-keys
+
+**Status.** Accepted 2026-11-13.
+
+**Context.** The team works mainly in Claude Code, and asking for a review
+meant leaving it for Discord. A Claude Code plugin can call the bot over HTTP,
+but then the bot must know who is asking: the channel post is credited to a
+person, the post lands in a channel only some people can use, and the request
+can ask for Blocking, which pings people hardest. The worker URL is public
+knowledge and the repository is public, so nothing committed can be the
+credential. Two ways to issue a credential were on the table: the maintainer
+hands out keys, or each person mints their own.
+
+**Decision.** Keys are **self-served** through a new `/review-key` slash command
+and are **per person**. Running it in a review channel replies ephemerally with
+a key, shown once; running it again replaces the old key. Discord already
+proved who the person is, so no one waits on the maintainer and the key maps to
+a person without anyone keeping a list by hand.
+
+A key is `prb_` plus 32 random bytes in base64url (43 characters after the
+prefix). Only its SHA-256 is stored. A key has that much entropy, so a single
+fast hash is the right one: there is nothing to brute-force, and the hash is a
+lookup key, so no constant-time comparison is involved. The plaintext exists in
+the ephemeral reply and in the person's `~/.claude/settings.json`, nowhere on
+the bot's side.
+
+The hashes live under their **own Durable Object storage key**, `apiKeys`
+(`src/store/apiKeys.ts`), with their own `version` field and `migrateApiKeys`,
+and not inside `StoreState`. Two reasons. `readState()` is `load()`, which
+`/health`, `/stats` and every renderer use, so a hash inside `StoreState` would
+travel down all of those paths. And each request counts against a rate limit
+(20 per person per fixed hour; a re-issued key inherits the old key's window),
+so a count kept in `StoreState` would re-put the
+whole blob of records and stats on every request. The window carries across a
+`/review-key` re-issue only: after an admin revoke, or a revoke because the
+member left, the next key starts a fresh window. Accepted, because only an
+admin, or leaving and rejoining the server, can bring that about. The rule in
+`adr-durable-object-schema-version` (a persisted shape carries a version and
+one migration seam) is applied to this key from day one, so it does not ride on
+`CURRENT_SCHEMA_VERSION`. Like `migrateState`, it refuses a version it does not
+know rather than rewriting it, because that is a rollback.
+
+**The endpoint fails closed on membership.** Each `POST /review-request` asks
+Discord whether the key's owner is still in the server (`GET
+/guilds/{guild}/members/{user}`) before posting anything. Posting on someone's
+behalf without knowing they are still a member is the worse outcome, so any
+answer that is not a clear "yes" is not a post. Mapping:
+- 200: proceed, unless the member is **timed out**
+  (`communication_disabled_until` is in the future): then 403, and the key is
+  kept, since a timeout ends on its own. The field is in the member object
+  this call already fetches, so honouring it costs nothing. The requester's
+  name is `global_name ?? username` (`displayName`), as the modal uses.
+- 404 whose body has Discord error code **10007 (Unknown Member)**: 403, and
+  the key is deleted. **This is the only answer that revokes.**
+- Everything else (404 with 10004 Unknown Guild, 401, 403, 429, a 5xx, a
+  network throw, a body that is not JSON): 503, and the key is kept.
+
+Only 10007 revokes because every other failure says nothing about the person.
+Unknown Guild is what a wrong `DISCORD_GUILD_ID` or a removed bot looks like, so
+treating every 404 as "left" would delete each person's key as they used it
+after a misconfiguration, and everyone would have to re-mint. A 503 costs one
+retry later. `docs/operations.md` reads the two bursts accordingly: many 503s
+point at `DISCORD_GUILD_ID` or Discord itself, many 403s mean people left.
+
+**Who can hold a key.** `/review-key` is gated on the review channels
+(`allowedChannelIds`), exactly like `/review-request`, so a key goes to exactly
+the people who could use the modal. The bot runs in the public Paratext
+Collaboration server and its review channel is open to every member, so that
+is anyone in the server, not only the team. A key grants nothing the modal
+does not already grant; what it adds is automation, bounded by the rate limit.
+What that exposes about private repos is accepted in the 2026-12-15 amendment
+to `adr-command-only-requests`.
+
+**Removing someone from reviews.** The gate is checked when the key is
+*minted*; on each request the endpoint checks server membership and timeouts,
+not access to the review channel. So a key outlives everything short of a kick
+or a timeout: a channel permission overwrite, blocking the bot's commands in
+Integrations settings, or a key that leaked from someone in good standing. The
+team reserves the right to remove someone from reviews without removing them
+from the server, so that is not accepted. Two levers close it:
+- **`/review-key-revoke user:@member`** drops that member's key. It is
+  registered with `default_member_permissions` set to Manage Server and offered
+  only in the server, and the handler checks the caller's `member.permissions`
+  again (Manage Server or Administrator), because a server admin can widen who
+  sees a command in Integrations settings. It works from any channel. It uses
+  the `byUser` index, so an admin never needs the key or its hash.
+- **A timeout pauses the key** (see the mapping above), so muting someone in
+  Discord also stops the bot posting for them.
+
+Revoking does not stop the member minting a new key while they can still run
+`/review-key` in a review channel, so removing someone for good means revoking
+*and* taking away their access to the review channels. If the review channel is
+ever restricted (by a role, say), the endpoint should also check the owner's
+permissions in it on every request, and this ADR is amended.
+
+**Consequences.**
+- There is no list of keys. Replacing a key is the person's `/review-key`;
+  an admin removes one with `/review-key-revoke`, and leaving the server
+  removes it on the next request.
+- A key in `~/.claude/settings.json` `env` is in the environment of every
+  subprocess Claude Code starts, MCP servers and hooks included. Accepted: it
+  can only request reviews as its owner, 20 an hour, and an OS keychain would
+  not work on all three platforms the team uses.
+- Approval is Claude Code's permission prompt, forced by a `PreToolUse` hook
+  that returns `ask` for any command that names the key. The README records the
+  documented gaps: bypass mode is not documented as honouring a hook's `ask`
+  (the skill then waits for a yes in chat), a `tool.check` mod can approve
+  past the hook, and a command that reads the key without naming it (a script
+  file, `printenv`, a split variable name) gets no prompt from the hook, and
+  neither does a command run through any shell-running tool other than the
+  `Bash` and `PowerShell` tools the hook matches. This
+  is a prompt, not a server guarantee, so the server still enforces what it can
+  (Blocking needs a note, the rate limit).
+- A re-request through the API clears any claim and pings the channel, as the
+  modal does, so the skill never retries a POST on its own.
+- `POST /review-request` reaches the store before it knows whether a key is
+  real: any well-formed key costs one `useApiKey` call on the single
+  `RecordsObject`, inside `blockConcurrencyWhile`. Unknown keys are not counted
+  against any limit and nothing limits by IP, so a script sending random keys
+  spends Durable Object requests and briefly holds the object that also serves
+  ticks and `/interactions`. Accepted: an unknown key writes nothing, the read
+  is served from the object's in-memory cache after the first, and a flood of
+  any route already spends the Worker's own request quota. If it is ever
+  abused, the fix is a per-IP rate limit (a Workers Rate Limiting binding keyed
+  on `CF-Connecting-IP`) in front of the key check, so refusals never reach the
+  object.
+
+**Secret scanning.** GitHub's built-in scanner does not recognise the `prb_`
+prefix. CI runs gitleaks with `.gitleaks.toml`, which now has a rule
+(`pr-review-bot-api-key`, regex `prb_[A-Za-z0-9_-]{43}`) so a committed key
+fails the build; no test fixture contains a literal key, since tests generate
+them at runtime, so nothing is allowlisted. GitHub custom patterns remain an
+optional extra: they exist on public repositories and, for private ones, only
+with GitHub Secret Protection (a paid add-on). If the deployed repository's
+plan offers them, the maintainer can add the same regex under Settings, Code
+security, Secret scanning, Custom patterns, with push protection, which catches
+a key before it lands rather than in CI. Repository settings are outside a code
+change, so this is not done here.
+
+**Alternatives rejected.**
+- *The maintainer issues keys, with hashes in a Worker secret* — simpler to
+  build, but the maintainer becomes the bottleneck and keeps a key-to-person
+  mapping by hand, and every issue or revoke is a redeploy.
+- *One shared team key* — the post could not be credited, rate limits would
+  be shared, and removing a leaver would mean rotating it for everyone.
+- *Keys inside `StoreState`* — see above: leaks to every `readState()` caller
+  and re-puts the whole blob per request.
+- *Revoke on any 404, or on any failure* — signs everyone out over a
+  misconfiguration or a Discord outage.
+- *Fail open when Discord is unreachable* — a stranger's request could post
+  after their access ended, for as long as the outage lasts.
+- *Key expiry* (say 90 days) — would bound a stale or leaked key with no admin
+  action, but every person would have to re-mint and edit their settings file
+  on a schedule. Admin revoke covers the leaked-key case without that cost;
+  revisit if keys are found lingering.
+- *Check the owner's channel permissions on every request* — the right fix if
+  the review channel is ever restricted, but the channel is open to every
+  member today, so the check would always pass, at the cost of a second
+  Discord call per request and a permission computation.

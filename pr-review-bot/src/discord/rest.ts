@@ -16,6 +16,21 @@ export interface DiscordUser {
   global_name?: string | null;
 }
 
+/** The name the bot shows for a person: their display name, else their
+ *  username. Never the server nickname, so one person shows under one name
+ *  wherever the bot names them. */
+export function displayName(user: Pick<DiscordUser, "username" | "global_name">): string {
+  return user.global_name ?? user.username;
+}
+
+/** The fields of Discord's guild member object that the bot reads. */
+export interface DiscordGuildMember {
+  user: DiscordUser;
+  /** When the member's timeout ends, as an ISO 8601 time; null or absent when
+   *  they are not timed out. A time in the past means the timeout has ended. */
+  communication_disabled_until?: string | null;
+}
+
 export type RestResult<T> = { ok: true; value: T } | { ok: false; status: number; body: string };
 
 export class DiscordRest {
@@ -131,6 +146,18 @@ export class DiscordRest {
    */
   createDmChannel(userId: string): Promise<RestResult<{ id: string }>> {
     return this.call<{ id: string }>("POST", "/users/@me/channels", { recipient_id: userId });
+  }
+
+  /**
+   * One member of a guild. Needs no privileged intent (only List Guild Members
+   * does), so the bot can ask this without any Developer Portal change.
+   *
+   * A member who has left is a 404 with Discord error code 10007 in the body.
+   * The raw body is returned unparsed on any non-2xx so the caller decides what
+   * counts as "left" versus a failure to fail closed on.
+   */
+  getGuildMember(guildId: string, userId: string): Promise<RestResult<DiscordGuildMember>> {
+    return this.call<DiscordGuildMember>("GET", `/guilds/${guildId}/members/${userId}`);
   }
 
   /**

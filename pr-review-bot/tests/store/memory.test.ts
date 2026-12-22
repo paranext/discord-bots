@@ -423,7 +423,7 @@ describe("lost-update ordering", () => {
         prAuthorLogin: "jolie",
         isDraft: false,
       }),
-      urgency: "soon" as const,
+      urgency: "inCycle" as const,
     });
     const x = build(177, "X needs review");
     const z = build(178, "Z needs review");

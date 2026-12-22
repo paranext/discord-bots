@@ -5,6 +5,7 @@ import type { ParsedPr } from "../core/urls.js";
 import type { SubmittedValues } from "../core/submit.js";
 import type { Reactor } from "../core/reactions.js";
 import type { StatsState } from "../core/stats/types.js";
+import type { ApiKeyUse } from "./apiKeys.js";
 
 export interface Meta {
   lastSync: number | null;
@@ -284,6 +285,15 @@ export interface Store {
   apply(commands: Command[], opts: { now: number; rerender: boolean }): Promise<ApplyResult>;
   /** Read-only, for the health endpoint and /review-list. */
   readState(): Promise<StoreState>;
+  /** Stores `hash` as `userId`'s one key, dropping any key they held before.
+   *  Keys are stored apart from `StoreState`; `readState` never sees them. */
+  issueApiKey(userId: string, hash: string, now: number): Promise<void>;
+  /** Looks up a key and counts the request against its rate-limit window. */
+  useApiKey(hash: string, now: number): Promise<ApiKeyUse>;
+  revokeApiKey(hash: string): Promise<void>;
+  /** Drops `userId`'s key, if they hold one, for `/review-key-revoke`.
+   *  Resolves true when there was a key to drop. */
+  revokeUserApiKey(userId: string): Promise<boolean>;
 }
 
 export type { Config };

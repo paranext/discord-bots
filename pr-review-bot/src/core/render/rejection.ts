@@ -63,6 +63,39 @@ function headline(rejection: SubmitRejection, config: Config): string {
 }
 
 /**
+ * The same rejections as `headline`, as plain text for the API's 422 body.
+ *
+ * Separate from `headline` because that one is Discord markdown written for a
+ * person looking at a modal ("Fix and retry", `/health`, "this form"); an API
+ * client has no modal and renders no markdown, so reusing it would leak both.
+ */
+export function apiRejectionMessage(rejection: SubmitRejection, config: Config): string {
+  switch (rejection.reason) {
+    case "not-a-pr":
+      return "That is not a GitHub pull request link. Use a link like https://github.com/owner/repo/pull/123.";
+    case "url-too-long":
+      return `The link is longer than ${URL_MAX_LENGTH} characters. Send a plain link like https://github.com/owner/repo/pull/123.`;
+    case "invalid-urgency":
+      return `Unknown urgency. Use one of: ${config.urgencies.map((u) => u.key).join(", ")}.`;
+    case "note-required":
+      // Bare label, not urgencyText: an emoji is noise in a plain-text API message.
+      return `${noteRequiredLevel(config)?.label ?? "Blocking"} needs a note saying what is blocked. Add a note field and send again.`;
+    case "merged":
+      return "That PR is already merged, so there is nothing to review.";
+    case "closed":
+      return "That PR is closed, so there is nothing to review.";
+    case "not-found":
+      return `The bot could not read ${rejection.slug}: the PR does not exist or the bot cannot see it. Check the PR number; if it is right, the repo is private to the bot.`;
+    case "credential":
+      return `The bot's GitHub credential is failing, so it could not check ${rejection.slug}. Nothing was recorded; this needs the bot's maintainer.`;
+    default: {
+      const unreachable: never = rejection;
+      return unreachable;
+    }
+  }
+}
+
+/**
  * A rejection the requester sees and nobody else.
  *
  * Ephemeral is not silent: every rejection names the specific problem and its

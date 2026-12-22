@@ -10,7 +10,7 @@ import {
 } from "../../src/core/ranking.js";
 import { resolveRecord, type PrRecord } from "../../src/core/record.js";
 import { testRecord } from "../../fixtures/records.js";
-import type { UrgencyKey } from "../../config/config.js";
+import type { StoredUrgencyKey } from "../../config/config.js";
 
 const T0 = 1_756_000_000_000;
 const HOUR = 3_600_000;
@@ -19,7 +19,7 @@ const DAY = 24 * HOUR;
 function rec(
   number: number,
   opts: {
-    urgency?: UrgencyKey | null;
+    urgency?: StoredUrgencyKey | null;
     firstRequestedAt?: number;
     claimedBy?: string | null;
     claimedByName?: string | null;
@@ -44,13 +44,20 @@ function rec(
 }
 
 describe("urgencyRank", () => {
-  it("orders blocking, soon, this week", () => {
-    expect(urgencyRank("blocking", baseConfig)).toBeLessThan(urgencyRank("soon", baseConfig));
-    expect(urgencyRank("soon", baseConfig)).toBeLessThan(urgencyRank("thisWeek", baseConfig));
+  it("orders blocking, in cycle, cool-down", () => {
+    expect(urgencyRank("blocking", baseConfig)).toBeLessThan(urgencyRank("inCycle", baseConfig));
+    expect(urgencyRank("inCycle", baseConfig)).toBeLessThan(urgencyRank("coolDown", baseConfig));
   });
 
-  it("ranks null urgency BELOW this week — a record with no urgency sorts last", () => {
-    expect(urgencyRank(null, baseConfig)).toBeGreaterThan(urgencyRank("thisWeek", baseConfig));
+  it("ranks a retired level with the offered level that replaced it", () => {
+    expect(urgencyRank("soon", baseConfig)).toBe(urgencyRank("inCycle", baseConfig));
+    expect(urgencyRank("thisWeek", baseConfig)).toBe(urgencyRank("coolDown", baseConfig));
+    expect(urgencyRank("blocking", baseConfig)).toBeLessThan(urgencyRank("soon", baseConfig));
+    expect(urgencyRank("thisWeek", baseConfig)).toBeLessThan(urgencyRank(null, baseConfig));
+  });
+
+  it("ranks null urgency BELOW cool-down — a record with no urgency sorts last", () => {
+    expect(urgencyRank(null, baseConfig)).toBeGreaterThan(urgencyRank("coolDown", baseConfig));
   });
 
   it("degrades gracefully rather than crashing when a config drops a level the type still allows", () => {
@@ -58,9 +65,9 @@ describe("urgencyRank", () => {
     // is defensive code for a config edited out of step with the type — but a
     // config author CAN produce exactly this shape, and the fallback rank must
     // still sort the row below every level that IS configured, and above null.
-    const partialConfig = { ...baseConfig, urgencies: baseConfig.urgencies.filter((u) => u.key !== "thisWeek") };
-    const rank = urgencyRank("thisWeek", partialConfig);
-    expect(rank).toBeGreaterThan(urgencyRank("soon", partialConfig));
+    const partialConfig = { ...baseConfig, urgencies: baseConfig.urgencies.filter((u) => u.key !== "coolDown") };
+    const rank = urgencyRank("coolDown", partialConfig);
+    expect(rank).toBeGreaterThan(urgencyRank("inCycle", partialConfig));
     expect(rank).toBeLessThan(urgencyRank(null, partialConfig));
   });
 });
@@ -74,9 +81,9 @@ describe("rankRows", () => {
   it("sorts urgency descending then age oldest-first in one list", () => {
     const rows = rankRows(
       [
-        rec(1, { urgency: "soon", firstRequestedAt: T0 - 8 * DAY }),
+        rec(1, { urgency: "inCycle", firstRequestedAt: T0 - 8 * DAY }),
         rec(2, { urgency: "blocking", firstRequestedAt: T0 - 1 * HOUR }),
-        rec(3, { urgency: "soon", firstRequestedAt: T0 - 30 * DAY }),
+        rec(3, { urgency: "inCycle", firstRequestedAt: T0 - 30 * DAY }),
       ],
       baseConfig,
     );
@@ -84,8 +91,23 @@ describe("rankRows", () => {
     expect(rows.map((r) => r.record.number)).toEqual([2, 3, 1]);
   });
 
+  it("sorts retired-level rows among the offered levels they rank with, then by age", () => {
+    const rows = rankRows(
+      [
+        rec(1, { urgency: "thisWeek", firstRequestedAt: T0 - 9 * DAY }),
+        rec(2, { urgency: "coolDown", firstRequestedAt: T0 - 8 * DAY }),
+        rec(3, { urgency: "inCycle", firstRequestedAt: T0 - 1 * DAY }),
+        rec(4, { urgency: "soon", firstRequestedAt: T0 - 2 * DAY }),
+        rec(5, { urgency: null, firstRequestedAt: T0 - 30 * DAY }),
+        rec(6, { urgency: "blocking", firstRequestedAt: T0 - 1 * HOUR }),
+      ],
+      baseConfig,
+    );
+    expect(rows.map((r) => r.record.number)).toEqual([6, 4, 3, 1, 2, 5]);
+  });
+
   it("ranks a record with no urgency last among the open rows", () => {
-    const rows = rankRows([rec(1), rec(2, { urgency: "thisWeek" })], baseConfig);
+    const rows = rankRows([rec(1), rec(2, { urgency: "coolDown" })], baseConfig);
     expect(rows.map((r) => r.record.number)).toEqual([2, 1]);
     expect(rows.every((r) => r.record.claimedBy === null)).toBe(true);
   });
@@ -94,7 +116,7 @@ describe("rankRows", () => {
     const rows = rankRows(
       [
         rec(1, { urgency: "blocking", claimedBy: "u1", claimedByName: "Katherine" }),
-        rec(2, { urgency: "soon" }),
+        rec(2, { urgency: "inCycle" }),
         rec(3),
       ],
       baseConfig,
@@ -104,15 +126,15 @@ describe("rankRows", () => {
   });
 
   it("breaks ties on record id so the body is deterministic across ticks", () => {
-    const a = rankRows([rec(9, { urgency: "soon" }), rec(4, { urgency: "soon" })], baseConfig);
-    const b = rankRows([rec(4, { urgency: "soon" }), rec(9, { urgency: "soon" })], baseConfig);
+    const a = rankRows([rec(9, { urgency: "inCycle" }), rec(4, { urgency: "inCycle" })], baseConfig);
+    const b = rankRows([rec(4, { urgency: "inCycle" }), rec(9, { urgency: "inCycle" })], baseConfig);
     expect(a.map((r) => r.id)).toEqual(b.map((r) => r.id));
   });
 });
 
 describe("truncateRows", () => {
   const many = Array.from({ length: 31 }, (_, i) =>
-    rec(i + 1, { urgency: i === 0 ? "blocking" : "thisWeek", firstRequestedAt: T0 - (31 - i) * DAY }),
+    rec(i + 1, { urgency: i === 0 ? "blocking" : "coolDown", firstRequestedAt: T0 - (31 - i) * DAY }),
   );
 
   it("keeps the highest-ranked rows and reports how many were dropped", () => {
@@ -140,7 +162,7 @@ describe("truncateRows", () => {
 describe("menuOptions", () => {
   const many = Array.from({ length: 31 }, (_, i) =>
     rec(i + 1, {
-      urgency: i === 30 ? "blocking" : "thisWeek",
+      urgency: i === 30 ? "blocking" : "coolDown",
       firstRequestedAt: T0 - (i === 30 ? HOUR : (31 - i) * DAY),
     }),
   );
@@ -173,8 +195,8 @@ describe("menuOptions", () => {
     // where nobody else takes it, until the two-day stale sweep.
     const rows = rankRows(
       [
-        rec(1, { urgency: "soon" }),
-        rec(2, { urgency: "soon", claimedBy: "u1", claimedByName: "Katherine" }),
+        rec(1, { urgency: "inCycle" }),
+        rec(2, { urgency: "inCycle", claimedBy: "u1", claimedByName: "Katherine" }),
       ],
       baseConfig,
     );
@@ -197,10 +219,10 @@ describe("menuOptions", () => {
     // input order — or moved one row — fails.
     const rows = rankRows(
       [
-        rec(1, { urgency: "soon", claimedBy: "u1", claimedByName: "Katherine" }),
-        rec(2, { urgency: "soon" }),
-        rec(3, { urgency: "soon", claimedBy: "u2", claimedByName: "Ira" }),
-        rec(4, { urgency: "soon" }),
+        rec(1, { urgency: "inCycle", claimedBy: "u1", claimedByName: "Katherine" }),
+        rec(2, { urgency: "inCycle" }),
+        rec(3, { urgency: "inCycle", claimedBy: "u2", claimedByName: "Ira" }),
+        rec(4, { urgency: "inCycle" }),
       ],
       baseConfig,
     );
@@ -257,13 +279,35 @@ describe("option value encoding", () => {
 });
 
 describe("menuOptions — a level with no emoji", () => {
-  const noEmoji = {
+  const blockingWithEmoji = {
     ...baseConfig,
-    urgencies: baseConfig.urgencies.map((u) => (u.key === "soon" ? { ...u, emoji: null } : u)),
+    urgencies: baseConfig.urgencies.map((u) => (u.key === "blocking" ? { ...u, emoji: "🔥" } : u)),
   };
 
-  it("starts the option label at the title, with no leading space", () => {
-    const rows = rankRows([rec(1, { urgency: "soon" })], noEmoji);
-    expect(menuOptions(rows, "claim", noEmoji)[0]?.label).toBe("PT-1 Title");
+  it("leads an option with the label when the level has no emoji", () => {
+    const rows = rankRows([rec(1, { urgency: "inCycle" })], blockingWithEmoji);
+    expect(menuOptions(rows, "claim", blockingWithEmoji)[0]?.label).toBe("In cycle · PT-1 Title");
+  });
+
+  it("puts the claimed marker before the label on a claimed row in the claim menu", () => {
+    const rows = rankRows([rec(1, { urgency: "inCycle", claimedBy: "u1", claimedByName: "Katherine" })], blockingWithEmoji);
+    expect(menuOptions(rows, "claim", blockingWithEmoji)[0]?.label).toBe("👀 In cycle · PT-1 Title");
+  });
+
+  it("leads an option with the emoji alone when the level has one", () => {
+    const rows = rankRows([rec(1, { urgency: "blocking" })], blockingWithEmoji);
+    expect(menuOptions(rows, "claim", blockingWithEmoji)[0]?.label).toBe("🔥 PT-1 Title");
+  });
+
+  it("starts the option label at the title when the record has no urgency", () => {
+    const rows = rankRows([rec(1, { urgency: null })], blockingWithEmoji);
+    expect(menuOptions(rows, "claim", blockingWithEmoji)[0]?.label).toBe("PT-1 Title");
+  });
+
+  it("keeps a long title's option within Discord's 100-character cap, label first", () => {
+    const record = { ...rec(1, { urgency: "coolDown" }), title: "T".repeat(200) };
+    const label = menuOptions(rankRows([record], blockingWithEmoji), "resolve", blockingWithEmoji)[0]!.label;
+    expect(label.length).toBeLessThanOrEqual(100);
+    expect(label.startsWith("Cool-down · TTT")).toBe(true);
   });
 });

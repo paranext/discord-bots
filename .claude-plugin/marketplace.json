@@ -1,0 +1,14 @@
+{
+  "name": "discord-bots",
+  "description": "Claude Code plugins for the team's Discord bots",
+  "owner": {
+    "name": "discord-bots maintainers"
+  },
+  "plugins": [
+    {
+      "name": "pr-review-bot",
+      "source": "./pr-review-bot/claude-plugin",
+      "description": "Request PR reviews in the team's review channel from Claude Code"
+    }
+  ]
+}

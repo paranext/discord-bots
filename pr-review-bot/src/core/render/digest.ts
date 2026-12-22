@@ -3,7 +3,7 @@ import { stableHash } from "../hash.js";
 import { isOpen, recordId, type PrRecord } from "../record.js";
 import { menuOptions, rankRows, truncateRows, type Row } from "../ranking.js";
 import { isStale, relTs } from "../time.js";
-import { urgencyEmojiFor, urgencyFor, urgencyText } from "../urgency.js";
+import { urgencyFor, urgencyMarkFor, urgencyText } from "../urgency.js";
 
 export const EMBED_DESCRIPTION_LIMIT = 4096;
 export const EMBED_TOTAL_LIMIT = 6000;
@@ -55,9 +55,11 @@ function prUrl(r: PrRecord): string {
   return `https://github.com/${r.owner}/${r.repo}/pull/${r.number}`;
 }
 
+/** Bold for Blocking only: the levels have no emoji, so without it a Blocking
+ *  row looks like an In cycle row in the open list. */
 function urgencyLabel(r: PrRecord, config: Config): string | null {
   const level = urgencyFor(r, config);
-  return level === null ? null : urgencyText(level);
+  return level === null ? null : urgencyText(level, { bold: level.key === "blocking" });
 }
 
 function markers(r: PrRecord): string[] {
@@ -92,8 +94,8 @@ function renderOpenRow(r: PrRecord, config: Config): string {
 /** No claim age: a timer beside a name in a permanently pinned message is a
  *  public lateness board, and the rational response to one is to stop claiming. */
 function renderClaimedRow(r: PrRecord, config: Config): string {
-  const emoji = urgencyEmojiFor(r, config);
-  const suffix = emoji === null ? "" : ` · ${emoji}`;
+  const mark = urgencyMarkFor(r, config);
+  const suffix = mark === null ? "" : ` · ${mark}`;
   return `👀 [${r.title}](${prUrl(r)}) · ${r.claimedByName ?? "someone"}${suffix}`;
 }
 

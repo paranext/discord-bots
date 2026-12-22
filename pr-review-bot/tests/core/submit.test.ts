@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { config } from "../../config/config.js";
-import { collectValues, parseSubmission, NOTE_MAX_LENGTH, URL_MAX_LENGTH } from "../../src/core/submit.js";
+import {
+  collectValues,
+  parseSubmission,
+  validateSubmission,
+  NOTE_MAX_LENGTH,
+  URL_MAX_LENGTH,
+} from "../../src/core/submit.js";
 
 // The shape Discord sends back for a Label-wrapped modal. The parser walks the
 // tree rather than indexing it, so it survives Discord wrapping fields
@@ -8,7 +14,7 @@ import { collectValues, parseSubmission, NOTE_MAX_LENGTH, URL_MAX_LENGTH } from 
 function submitted(over: Partial<Record<string, string>> = {}) {
   const values = {
     url: "https://github.com/paranext/paranext-core/pull/9",
-    urgency: "soon",
+    urgency: "inCycle",
     note: "",
     ...over,
   };
@@ -21,7 +27,7 @@ function submitted(over: Partial<Record<string, string>> = {}) {
 
 describe("collectValues", () => {
   it("walks the tree, reading both text `value` and select `values`", () => {
-    expect(collectValues(submitted())).toMatchObject({ url: expect.any(String), urgency: "soon" });
+    expect(collectValues(submitted())).toMatchObject({ url: expect.any(String), urgency: "inCycle" });
   });
 
   it("reads an action-row-wrapped payload identically", () => {
@@ -97,6 +103,21 @@ describe("parseSubmission", () => {
     if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
   });
 
+  it("rejects a retired urgency key, which a form opened before the levels changed can still send", () => {
+    for (const urgency of ["soon", "thisWeek"]) {
+      const result = parseSubmission(submitted({ urgency }), config);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.rejection).toEqual({ reason: "invalid-urgency" });
+      // Handed back as sent, for the retry form and the echoed values.
+      expect(result.values.urgency).toBe(urgency);
+    }
+  });
+
+  it("rejects a retired urgency key from the HTTP API's plain object too", () => {
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "thisWeek", note: "" }, config);
+    expect(result).toMatchObject({ ok: false, rejection: { reason: "invalid-urgency" } });
+  });
+
   it("rejects blocking urgency with an empty note", () => {
     const result = parseSubmission(submitted({ urgency: "blocking" }), config);
     if (!result.ok) expect(result.rejection).toEqual({ reason: "note-required" });
@@ -139,6 +160,35 @@ describe("parseSubmission", () => {
     expect(withStray).toEqual(without);
     expect(withStray.ok).toBe(true);
     expect(Object.keys(withStray.values)).toEqual(["url", "urgency", "note"]);
+  });
+});
+
+describe("validateSubmission", () => {
+  it("accepts a plain object with the three field ids", () => {
+    const result = validateSubmission({ url: "https://github.com/o/r/pull/1", urgency: "inCycle", note: "" }, config);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.pr.number).toBe(1);
+  });
+
+  it("treats missing keys as empty strings, like the modal", () => {
+    const result = validateSubmission({}, config);
+    expect(result).toMatchObject({ ok: false, rejection: { reason: "invalid-urgency" } });
+    expect(result.values).toEqual({ url: "", urgency: "", note: "" });
+  });
+
+  it("gives the same result as parseSubmission for the same values", () => {
+    const cases = [
+      submitted(),
+      submitted({ url: "https://github.com/paranext/paranext-core/issues/9" }),
+      submitted({ urgency: "yesterday" }),
+      submitted({ urgency: "blocking" }),
+      submitted({ urgency: "blocking", note: "demo Thursday" }),
+      submitted({ url: "  not a url  ", note: "keep me" }),
+      [],
+    ];
+    for (const c of cases) {
+      expect(validateSubmission(collectValues(c), config)).toEqual(parseSubmission(c, config));
+    }
   });
 });
 

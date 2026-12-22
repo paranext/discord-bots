@@ -1,4 +1,4 @@
-import type { UrgencyKey } from "../../config/config.js";
+import type { StoredUrgencyKey, UrgencyKey } from "../../config/config.js";
 import { prSlug, type ParsedPr } from "./urls.js";
 
 /** How the current claim was made. Decides whether removing a reaction may
@@ -20,7 +20,8 @@ export interface PrRecord {
   channelId: string;
   messageId: string | null;
 
-  urgency: UrgencyKey | null;
+  /** Can be a retired key: a record keeps the level it was filed under. */
+  urgency: StoredUrgencyKey | null;
   note: string | null;
 
   requesterId: string | null;

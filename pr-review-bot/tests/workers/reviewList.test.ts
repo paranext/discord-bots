@@ -20,7 +20,7 @@ function record(number: number, overrides: { title?: string } = {}): PrRecord {
       prAuthorLogin: "jolie",
       isDraft: false,
     }),
-    urgency: "soon",
+    urgency: "inCycle",
   };
 }
 

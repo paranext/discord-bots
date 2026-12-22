@@ -40,10 +40,10 @@ export const NOTE_MAX_LENGTH = 500;
 /**
  * Every way a submission can be turned down, offline and online alike.
  *
- * The last four are produced by the handler after the GitHub fetch rather than
- * by `parseSubmission`. They live in the same union so ONE renderer covers every
- * rejection — a second rejection renderer is how two rejection paths come to
- * disagree about whether they carry a retry button.
+ * The first four come from `validateSubmission`'s offline checks; the last four
+ * from `requestReview`, after the GitHub fetch. They live in the same union so
+ * ONE renderer covers every rejection — a second rejection renderer is how two
+ * rejection paths come to disagree about whether they carry a retry button.
  */
 export type SubmitRejection =
   | { reason: "not-a-pr"; detail: ParseFailure }
@@ -100,8 +100,19 @@ export function collectValues(components: unknown): Record<string, string> {
   return found;
 }
 
+/** A modal submission, flattened and judged. */
 export function parseSubmission(components: unknown, config: Config): SubmitParse {
-  const raw = collectValues(components);
+  return validateSubmission(collectValues(components), config);
+}
+
+/**
+ * Judges already-flattened `field id -> value` pairs. Split from
+ * `parseSubmission` so a caller that never had a modal (a plain JSON body) goes
+ * through the same checks, caps and rejections as one that did — a second
+ * validator is how two entry points come to accept different things. Missing
+ * keys read as empty strings, as they do when the modal omits a field.
+ */
+export function validateSubmission(raw: Record<string, string>, config: Config): SubmitParse {
   const rawUrl = raw[FIELD_IDS.url] ?? "";
 
   // Unnormalised APART FROM the two length caps: this is what the retry prefill

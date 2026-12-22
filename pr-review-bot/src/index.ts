@@ -1,6 +1,7 @@
 import { config, ConfigError, loadConfig, type Config } from "../config/config.js";
 import { DiscordRest } from "./discord/rest.js";
 import { CredentialProvider } from "./github/credentials.js";
+import { apiMethodNotAllowed, apiNotRecordedError, handleApiReviewRequest } from "./handlers/apiRequest.js";
 import { handleHealth } from "./handlers/health.js";
 import { handleInteraction } from "./handlers/interactions.js";
 import { runTick } from "./handlers/scheduled.js";
@@ -108,7 +109,32 @@ export default {
         rest: new DiscordRest(env.DISCORD_BOT_TOKEN),
         credentials: credentialsFor(env),
         appId: env.DISCORD_APP_ID,
+        origin: url.origin,
       });
+    }
+
+    if (url.pathname === "/review-request") {
+      if (request.method !== "POST") {
+        return apiMethodNotAllowed();
+      }
+      // The channel config is passed as a loader, read only once the key and
+      // membership check out (as on `/interactions`). The handler catches its
+      // own throws; this catch covers building its deps, because every answer
+      // from this route is JSON.
+      try {
+        return await handleApiReviewRequest(request, {
+          store: storeFor(env),
+          config: () => channelConfig(env),
+          rest: new DiscordRest(env.DISCORD_BOT_TOKEN),
+          credentials: credentialsFor(env),
+          now: () => Date.now(),
+          guildId: env.DISCORD_GUILD_ID,
+          waitUntil: (work) => ctx.waitUntil(work),
+        });
+      } catch (e) {
+        // Building the deps failed, so nothing ran: nothing was recorded.
+        return apiNotRecordedError(e);
+      }
     }
 
     return new Response("not found", { status: 404 });
