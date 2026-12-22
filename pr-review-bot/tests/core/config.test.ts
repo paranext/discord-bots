@@ -28,6 +28,21 @@ describe("config", () => {
     // with nothing in the body to explain it.
     expect(config.recentlyClearedMs).toBeGreaterThanOrEqual(config.reopenWindowMs);
   });
+
+  it("gives every quiet period real dates in order", () => {
+    // A typo here silently mutes nothing, or mutes the wrong days: catch it in CI.
+    const isRealDate = (d: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+    for (const p of config.quietPeriods) {
+      expect(isRealDate(p.from), p.from).toBe(true);
+      expect(isRealDate(p.through), p.through).toBe(true);
+      expect(p.from <= p.through, `${p.from} after ${p.through}`).toBe(true);
+    }
+  });
+
+  it("is quiet over the 2026 Christmas break", () => {
+    expect(config.quietPeriods).toContainEqual({ from: "2026-12-23", through: "2027-01-03" });
+  });
 });
 
 describe("loadConfig", () => {

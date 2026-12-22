@@ -12,6 +12,13 @@ export interface UrgencyLevel {
   requiresNote: boolean;
 }
 
+/** Dates on which the daily reminder does not post. Both ends are inclusive
+ *  `YYYY-MM-DD` dates, read in `Config.dailyPostTimeZone`. */
+export interface QuietPeriod {
+  from: string;
+  through: string;
+}
+
 export interface Config {
   allowedChannelIds: string[];
   digestChannelId: string;
@@ -42,6 +49,10 @@ export interface Config {
   retryStashMs: number;
   dailyPostHourLocal: number;
   dailyPostTimeZone: string;
+  /** Breaks when nobody reviews. Only the daily post is skipped: the pinned
+   *  list, requests, claims and sync carry on. Missed days are not sent later.
+   *  `tests/core/config.test.ts` checks every date is real and in order. */
+  quietPeriods: QuietPeriod[];
   budgets: {
     purgePerTick: number;
     reactionReadsPerTick: number;
@@ -89,6 +100,7 @@ export const config: Config = {
   retryStashMs: 30 * MINUTE,
   dailyPostHourLocal: 9,
   dailyPostTimeZone: "America/Chicago",
+  quietPeriods: [{ from: "2026-12-23", through: "2027-01-03" }],
   budgets: { purgePerTick: 50, reactionReadsPerTick: 10, retryStashEntries: 50 },
   immediateDigestRewrite: false,
 };
