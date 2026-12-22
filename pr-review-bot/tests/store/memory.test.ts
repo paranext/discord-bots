@@ -792,4 +792,53 @@ describe("the daily post", () => {
     expect(dailies).toHaveLength(0);
     expect((await store.readState()).meta.lastDailyPostDate).toBe("2026-08-31");
   });
+
+  describe("during a quiet period", () => {
+    const DAY = 86_400_000;
+    // Anchored to T0 (2026-08-31, 11:00 Central) rather than the shipped dates.
+    const quiet = { ...config, quietPeriods: [{ from: "2026-08-31", through: "2026-09-02" }] };
+
+    async function tickAt(t: number) {
+      const fake = makeFakePublisher();
+      const state = seeded();
+      const store = new MemoryStore(quiet, fake.publisher, {
+        ...state,
+        meta: { ...state.meta, lastDailyPostDate: null },
+      });
+      await store.beginTick(t);
+      const result = await store.finishTick({ commands: [], leaseHeldSince: t, now: t });
+      return { ...fake, store, result };
+    }
+
+    it("posts the day before a quiet period", async () => {
+      const { result, dailies } = await tickAt(T0 - DAY);
+      expect(result.dailyPosted).toBe(true);
+      expect(dailies).toHaveLength(1);
+    });
+
+    it("skips the first quiet day without marking it posted", async () => {
+      const { result, dailies, store } = await tickAt(T0);
+      expect(result.dailyPosted).toBe(false);
+      expect(dailies).toHaveLength(0);
+      expect((await store.readState()).meta.lastDailyPostDate).toBeNull();
+    });
+
+    it("skips the last quiet day", async () => {
+      const { result, dailies } = await tickAt(T0 + 2 * DAY);
+      expect(result.dailyPosted).toBe(false);
+      expect(dailies).toHaveLength(0);
+    });
+
+    it("posts again the day after a quiet period", async () => {
+      const { result, dailies } = await tickAt(T0 + 3 * DAY);
+      expect(result.dailyPosted).toBe(true);
+      expect(dailies).toHaveLength(1);
+    });
+
+    it("still updates the digest on a quiet day", async () => {
+      const { result, patches } = await tickAt(T0);
+      expect(patches.length).toBeGreaterThanOrEqual(1);
+      expect(result.digest.action).not.toBe("failed");
+    });
+  });
 });

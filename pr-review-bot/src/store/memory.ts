@@ -1,6 +1,7 @@
 import type { Config } from "../../config/config.js";
 import { renderDailyPost } from "../core/render/daily.js";
 import { renderDigest } from "../core/render/digest.js";
+import { isQuietDay } from "../core/time.js";
 import { applyCommands, emptyState } from "./apply.js";
 import {
   LEASE_TIMEOUT_MS,
@@ -222,11 +223,14 @@ export async function commitTick(
 
   // The daily post: once a day, only when something is waiting. The just-created
   // message id (if any) is what the post should link to, not the pre-tick one.
+  // A quiet day skips it without touching lastDailyPostDate, so posting resumes
+  // the first day after the period; missed days are never sent later.
   let dailyPosted = false;
   const today = dateKey(now, config.dailyPostTimeZone);
   const dueToday =
     localHour(now, config.dailyPostTimeZone) >= config.dailyPostHourLocal &&
-    state.meta.lastDailyPostDate !== today;
+    state.meta.lastDailyPostDate !== today &&
+    !isQuietDay(today, config.quietPeriods);
 
   if (dueToday) {
     const effectiveMessageId = createdMessageId ?? messageId;
