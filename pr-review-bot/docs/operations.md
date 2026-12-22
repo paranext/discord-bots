@@ -177,6 +177,30 @@ endpoint.**
   (`docs/setup.md` step 8); a maintainer's calendar reminder tracks this
   date, but nothing in the bot does.
 
+## Pausing the daily reminder for a break
+
+The 9am "PRs waiting for review" post can be turned off for set dates, such
+as holidays when nobody reviews. Add the break to `quietPeriods` in
+`config/config.ts`:
+
+```ts
+quietPeriods: [{ from: "2026-12-23", through: "2027-01-03" }],
+```
+
+- Both dates are included, and are read in America/Chicago
+  (`dailyPostTimeZone`).
+- Open a PR, merge it and deploy **before 9am Central on the first quiet
+  day**. A change that lands later only covers the days left.
+- Only the daily post stops. The pinned list keeps updating, and requests,
+  claims and GitHub sync carry on as usual.
+- Reminders start again on their own the first day after `through`, at 9am
+  Central, if any PRs are waiting. Missed days are not sent later.
+- `npm test` rejects badly formatted dates, dates that don't exist and periods
+  that end before they start.
+- Past entries change nothing, so delete them whenever convenient. Deleting
+  the 2026 Christmas entry also means deleting the "is quiet over the 2026
+  Christmas break" test in `tests/core/config.test.ts`, which pins it.
+
 ## Adding a repo
 
 Any repo is accepted by `/review-request`; there is nothing to add. A

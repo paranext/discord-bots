@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isStale, relTs } from "../../src/core/time.js";
+import { isQuietDay, isStale, relTs } from "../../src/core/time.js";
 
 describe("relTs", () => {
   it("renders a Discord relative timestamp in seconds", () => {
@@ -33,5 +33,31 @@ describe("isStale", () => {
 
   it("treats a never-synced store as stale, so a fresh deploy says so", () => {
     expect(isStale(null, NOW, THRESHOLD)).toBe(true);
+  });
+});
+
+describe("isQuietDay", () => {
+  const P = [{ from: "2026-12-23", through: "2027-01-03" }];
+
+  it("is false the day before a period", () => {
+    expect(isQuietDay("2026-12-22", P)).toBe(false);
+  });
+
+  it("is true on the first and last day", () => {
+    expect(isQuietDay("2026-12-23", P)).toBe(true);
+    expect(isQuietDay("2027-01-03", P)).toBe(true);
+  });
+
+  it("is true across a year boundary", () => {
+    expect(isQuietDay("2026-12-31", P)).toBe(true);
+    expect(isQuietDay("2027-01-01", P)).toBe(true);
+  });
+
+  it("is false the day after a period", () => {
+    expect(isQuietDay("2027-01-04", P)).toBe(false);
+  });
+
+  it("is false for an empty list", () => {
+    expect(isQuietDay("2026-12-25", [])).toBe(false);
   });
 });
